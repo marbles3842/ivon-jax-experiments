@@ -1,0 +1,10 @@
+_target_: src.training.checkpointer.Checkpointer
+ckptr_dir: ${paths.ckpt_dir}
+
+save_decision_policy:
+  _target_: src.training.checkpointer.default_save_decision_policy
+  save_interval: 1
+
+preservation_policy:
+  _target_: src.training.checkpointer.default_preservation_policy
+  latest_n: 3

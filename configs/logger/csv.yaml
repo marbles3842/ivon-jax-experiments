@@ -1,0 +1,7 @@
+# local csv logger
+
+csv:
+  _target_: src.utils.logger.CSVLogger
+  save_dir: "${paths.output_dir}"
+  name: "csv"
+  prefix: ""

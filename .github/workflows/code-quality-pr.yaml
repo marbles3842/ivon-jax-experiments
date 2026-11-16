@@ -1,0 +1,33 @@
+# Runs `pre-commit` only on the files changed in the PR.
+# No GitHub Actions cache is used, so cache-service outages cannot fail this job.
+
+name: Code Quality PR
+
+on:
+  pull_request:
+    branches: [main, "release/*", "dev"]
+
+jobs:
+  code-quality:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # Needed to diff against the PR base branch.
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pre-commit
+        run: python -m pip install pre-commit==4.7.0
+
+      - name: Run pre-commit on changed files
+        run: |
+          pre-commit run --show-diff-on-failure --color=always \
+            --from-ref "origin/${{ github.base_ref }}" --to-ref HEAD
