@@ -93,12 +93,6 @@ Hydra can launch a basic learning rate sweep:
 JAX_PLATFORMS=cpu .venv/bin/python src/train.py -m model.optimizer.learning_rate=0.001,0.002
 ```
 
-The [Optuna sweep](configs/hparams_search/mnist_optuna.yaml) maximizes `val/accuracy` and varies `model.optimizer.learning_rate`, batch size, and layer widths. Its default is 20 trials; override `hydra.sweeper.n_trials` for a shorter run:
-
-```bash
-JAX_PLATFORMS=cpu .venv/bin/python src/train.py -m hparams_search=mnist_optuna hydra.sweeper.n_trials=2
-```
-
 ## Checkpoints and evaluation
 
 Orbax checkpoints live in the run's `checkpoints/` **root directory**. Pass that directory to `ckpt_path`; use a completed run's actual path in these commands:

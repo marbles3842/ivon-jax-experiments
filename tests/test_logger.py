@@ -278,7 +278,10 @@ def test_wandb_logger_lazy_init_prefix_and_finalize_mocked(
     assert wb_logger_fail._run is None
 
 
-def test_wandb_logger_offline_integration(tmp_path: Path) -> None:
+def test_wandb_logger_offline_integration(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.delenv("WANDB_PROJECT", raising=False)
+    monkeypatch.delenv("WANDB_ENTITY", raising=False)
+    monkeypatch.delenv("WANDB_RUN_ID", raising=False)
     train_dataset = _SyntheticDataset(steps_per_epoch=2, num_epochs=2, seed=101)
     val_dataset = _SyntheticDataset(steps_per_epoch=2, num_epochs=1, seed=102)
     test_dataset = _SyntheticDataset(steps_per_epoch=2, num_epochs=1, seed=103)
