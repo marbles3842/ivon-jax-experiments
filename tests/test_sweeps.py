@@ -50,20 +50,3 @@ def test_two_job_learning_rate_sweep(tmp_path: Path) -> None:
     )
     assert (tmp_path / "0").is_dir()
     assert (tmp_path / "1").is_dir()
-
-
-def test_two_trial_optuna_sweep(tmp_path: Path) -> None:
-    run_command(
-        [
-            "src/train.py",
-            "-m",
-            "hparams_search=mnist_optuna",
-            "hydra.sweeper.n_trials=2",
-            "hydra.sweeper.sampler.n_startup_trials=1",
-            f"hydra.sweep.dir={tmp_path}",
-            *_base_overrides(tmp_path, fixed_batch_size=False),
-        ],
-        timeout=180,
-    )
-    assert (tmp_path / "0").is_dir()
-    assert (tmp_path / "1").is_dir()

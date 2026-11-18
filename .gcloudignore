@@ -1,0 +1,4 @@
+# Files excluded from `gcloud builds submit` uploads.
+#!include:.gitignore
+#!include:.dockerignore
+.gcloudignore

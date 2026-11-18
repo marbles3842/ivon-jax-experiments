@@ -1,0 +1,108 @@
+name: Trigger TPU Training Pipeline
+
+on:
+  workflow_dispatch:
+    inputs:
+      experiment:
+        description: "Hydra experiment config (configs/experiment/<name>.yaml)"
+        required: true
+        default: "mnist_sgd"
+        type: string
+      rebuild:
+        description: "Rebuild the image even if one for this code already exists"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+  GCP_LOCATION: ${{ secrets.GCP_LOCATION }}
+  EXPERIMENT: ${{ inputs.experiment }}
+  RUN_NAME: run-${{ github.run_id }}-${{ github.run_attempt }}
+
+jobs:
+  build-and-launch:
+    if: github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Validate experiment name
+        run: |
+          if [[ ! "$EXPERIMENT" =~ ^[A-Za-z0-9_.-]+$ ]] || [[ ! -f "configs/experiment/${EXPERIMENT}.yaml" ]]; then
+            echo "::error::Unknown experiment '$EXPERIMENT'"; exit 1
+          fi
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_SA }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Mask derived identifiers
+        run: |
+          # The project *number* shows up in GC resource names; mask it too.
+          number="$(gcloud projects describe "$GCP_PROJECT_ID" --format='value(projectNumber)')"
+          echo "::add-mask::$number"
+
+      - name: Compute image tag
+        # Tag = hash of the files that go into the image, so runs on unchanged
+        # code (any commit, any experiment) reuse the same image.
+        run: |
+          tag="$(git ls-files -s -- Dockerfile .dockerignore pyproject.toml uv.lock README.md .project-root src configs \
+            | sha256sum | cut -c1-16)"
+          echo "CONTAINER_IMAGE_URI=${GCP_LOCATION}-docker.pkg.dev/${GCP_PROJECT_ID}/${{ secrets.GCP_AR_REPOSITORY }}/ivon-jax:src-${tag}" >> "$GITHUB_ENV"
+          echo "Image tag: src-${tag}"
+
+      - name: Check for existing image
+        id: image
+        run: |
+          if [[ "${{ inputs.rebuild }}" != "true" ]] && gcloud artifacts docker images describe "$CONTAINER_IMAGE_URI" >/dev/null 2>&1; then
+            echo "Image for this code already exists; skipping build."
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build and Push Docker Image
+        if: steps.image.outputs.exists != 'true'
+        # CLOUD_LOGGING_ONLY: no default logs bucket, which gcloud would otherwise
+        # need project-wide Viewer to read. Logs stay viewable in the GCP console.
+        run: |
+          cat <<EOF > "$RUNNER_TEMP/cloudbuild.yaml"
+          steps:
+            - name: 'gcr.io/cloud-builders/docker'
+              args: ['build', '-t', '${CONTAINER_IMAGE_URI}', '.']
+          images:
+            - '${CONTAINER_IMAGE_URI}'
+          options:
+            logging: CLOUD_LOGGING_ONLY
+          EOF
+          gcloud builds submit \
+            --project "$GCP_PROJECT_ID" \
+            --region "$GCP_LOCATION" \
+            --config "$RUNNER_TEMP/cloudbuild.yaml" \
+            --suppress-logs .
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Submit Vertex AI job
+        env:
+          GCS_CHECKPOINT_BUCKET: ${{ vars.GCS_CHECKPOINT_BUCKET }}
+          VERTEX_SERVICE_ACCOUNT: ${{ secrets.GCP_TRAINING_SA }}
+          WANDB_API_KEY: ${{ secrets.WANDB_API_KEY }}
+          WANDB_PROJECT: ${{ vars.WANDB_PROJECT }}
+        run: |
+          pip install --quiet google-cloud-aiplatform
+          python scripts/gc_pipeline.py --experiment "$EXPERIMENT" --run_name "$RUN_NAME"

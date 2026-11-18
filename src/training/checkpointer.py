@@ -12,6 +12,18 @@ log = RankedLogger(__name__, rank_zero_only=True)
 
 _PARAMS_KEY = "params"
 _OPTIMIZER_KEY = "optimizer"
+_REMOTE_PREFIXES = ("gs://", "s3://", "az://", "hf://")
+
+
+def _to_path(path: str | epath.Path) -> epath.Path:
+    """Build an epath, resolving only local paths.
+
+    `epath.Path("gs://b/x").resolve()` treats the URI as relative and returns `<cwd>/gs:/b/x`, so
+    remote URIs must be passed through untouched.
+    """
+    if str(path).startswith(_REMOTE_PREFIXES):
+        return epath.Path(path)
+    return epath.Path(path).expanduser().resolve()
 
 
 def default_save_decision_policy(
@@ -35,7 +47,7 @@ class Checkpointer:
         save_decision_policy: Any | None = None,
         preservation_policy: Any | None = None,
     ) -> None:
-        self.ckptr_dir = epath.Path(ckptr_dir).expanduser().resolve()
+        self.ckptr_dir = _to_path(ckptr_dir)
         self.save_decision_policy = save_decision_policy
         self.preservation_policy = preservation_policy
         self.ckptr: training.Checkpointer | None = None
@@ -50,7 +62,7 @@ class Checkpointer:
         loaded_state = None
 
         if ckpt_path is not None:
-            target_dir = epath.Path(ckpt_path).expanduser().resolve()
+            target_dir = _to_path(ckpt_path)
             if not target_dir.exists():
                 raise FileNotFoundError(f"Checkpoint path does not exist: {target_dir}")
             with training.Checkpointer(
@@ -102,7 +114,7 @@ class Checkpointer:
         loaded_state = None
 
         if ckpt_path is not None:
-            target_dir = epath.Path(ckpt_path).expanduser().resolve()
+            target_dir = _to_path(ckpt_path)
             if not target_dir.exists():
                 raise FileNotFoundError(f"Checkpoint path does not exist: {target_dir}")
             with training.Checkpointer(

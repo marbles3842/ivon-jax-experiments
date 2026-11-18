@@ -19,7 +19,13 @@ class _LocalHFData:
         self.format = format
         return self
 
-    def __getitem__(self, index: int) -> dict:
+    def __getitem__(self, index: int | slice) -> dict:
+        if isinstance(index, slice):
+            sliced = self.records[index]
+            return {
+                "image": np.stack([r["image"] for r in sliced]),
+                "label": np.asarray([r["label"] for r in sliced]),
+            }
         return self.records[index]
 
     def __len__(self) -> int:
@@ -62,7 +68,7 @@ def test_splits_normalization_and_integer_labels(local_download: list[dict]) -> 
     test = _dataset("test", drop_remainder=False)
     assert [call["split"] for call in local_download] == ["train[:9]", "train[9:12]", "test[:5]"]
     assert all(call["path"] == "local/mnist" for call in local_download)
-    assert train.source.format == val.source.format == test.source.format == "jax"
+    assert train.source.format == val.source.format == test.source.format == "numpy"
 
     images, labels = next(iter(train.loader()))
     assert images.shape == (4, 784)

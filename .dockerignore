@@ -1,0 +1,17 @@
+# Leading "/" anchors to the repo root. .gcloudignore includes this file and uses
+# .gitignore rules, where a bare "data" would also drop configs/data and src/data.
+/.git
+/.github
+/.venv
+/.env
+/.env.*
+!/.env.example
+/.agents
+/context
+/data
+/logs
+/notebooks
+/.pytest_cache
+/.coverage
+/coverage.xml
+**/__pycache__
