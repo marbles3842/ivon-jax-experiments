@@ -16,7 +16,7 @@ dependencies = [
   "flax==0.12.12",
   "optax==0.2.8",
   "orbax-checkpoint==0.12.9",
-  "grain==0.2.16",
+  "grain==0.2.19",
 
   # --------- data --------- #
   "datasets==5.2.0",
