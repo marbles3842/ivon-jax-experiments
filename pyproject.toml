@@ -1,0 +1,94 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "jax-hydra-template"
+version = "0.0.1"
+description = "JAX Hydra Template"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+  # --------- jax ecosystem (backend-agnostic) --------- #
+  # Note: `jax` itself is pinned per-backend in [project.optional-dependencies]
+  # so `uv pip install -e .` in an existing Conda env will not overwrite a
+  # pre-installed compatible JAX build (any jax>=0.11.1 satisfies these).
+  "flax==0.12.12",
+  "optax==0.2.8",
+  "orbax-checkpoint==0.12.9",
+  "grain==0.2.16",
+
+  # --------- data --------- #
+  "datasets==5.2.0",
+  "pillow==13.0.0",
+
+  # --------- hydra --------- #
+  "hydra-core==1.3.8",
+  "hydra-colorlog==1.2.0",
+  "hydra-optuna-sweeper==1.3.0",
+
+  # --------- others --------- #
+  "rootutils==1.0.7",
+  "rich==15.0.0",
+]
+
+[project.optional-dependencies]
+wandb = [
+  "wandb==0.31.0",
+]
+dev = [
+  "jax==0.12.0.1",
+  "pytest==9.2.0",
+  "pytest-cov==7.0.0",
+  "pre-commit==4.7.0",
+  "wandb==0.31.0",
+]
+cuda = [
+  "jax[cuda12]==0.12.0.1; sys_platform == 'linux'",
+]
+tpu = [
+  "jax[tpu]==0.12.0.1; sys_platform == 'linux'",
+]
+
+[project.scripts]
+train_command = "src.train:main"
+eval_command = "src.eval:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src"]
+
+[tool.uv]
+# Prevent uv from trying to resolve CPU, CUDA, and TPU JAX extras simultaneously
+conflicts = [
+  [
+    { extra = "dev" },
+    { extra = "cuda" },
+    { extra = "tpu" },
+  ],
+]
+
+[tool.pytest.ini_options]
+addopts = [
+  "--color=yes",
+  "--durations=0",
+  "--strict-markers",
+  "--doctest-modules",
+]
+filterwarnings = [
+  "ignore::DeprecationWarning",
+  "ignore::UserWarning",
+]
+log_cli = "True"
+markers = [
+  "slow: slow tests",
+]
+minversion = "6.0"
+testpaths = "tests/"
+
+[tool.coverage.report]
+exclude_lines = [
+  "pragma: nocover",
+  "raise NotImplementedError",
+  "raise NotImplementedError()",
+  "if __name__ == .__main__.:",
+]

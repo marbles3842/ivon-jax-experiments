@@ -1,0 +1,20 @@
+_target_: src.training.trainer.Trainer
+
+default_root_dir: ${paths.output_dir}
+
+max_epochs: 10
+
+# perform a validation loop every N training epochs
+check_val_every_n_epoch: 1
+
+train_step_fn:
+  _target_: src.training.steps.train_step
+  _partial_: true
+
+eval_step_fn:
+  _target_: src.training.steps.eval_step
+  _partial_: true
+
+metrics_fn:
+  _target_: src.training.metrics.create_metrics
+  _partial_: true

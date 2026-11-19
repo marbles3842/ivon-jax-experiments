@@ -1,0 +1,17 @@
+# Dependabot configuration.
+# https://docs.github.com/code-security/dependabot/working-with-dependabot/dependabot-options-reference
+
+version: 2
+updates:
+  # The `uv` ecosystem bumps pyproject.toml AND regenerates uv.lock in the same PR.
+  # (The `pip` ecosystem only edits pyproject.toml, which breaks `uv sync --locked` in CI.)
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "daily"
+
+  # Keep workflow actions (checkout, setup-python, ...) up to date.
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
