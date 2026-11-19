@@ -14,7 +14,7 @@ dependencies = [
   # so `uv pip install -e .` in an existing Conda env will not overwrite a
   # pre-installed compatible JAX build (any jax>=0.11.1 satisfies these).
   "flax==0.12.12",
-  "optax==0.2.8",
+  "optax==0.2.9",
   "orbax-checkpoint==0.12.9",
   "grain==0.2.16",
 
