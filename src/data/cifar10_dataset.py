@@ -2,40 +2,26 @@ from collections.abc import Iterator, Sequence
 from typing import Any, Literal
 
 import grain
+import numpy as np
 from datasets import load_dataset
 
 SplitName = Literal["train", "val", "test"]
 
 
 class ReshapeAndNormalize(grain.transforms.Map):
+    def __init__(self):
+        self.mean = np.array((0.4914, 0.4822, 0.4465), dtype=np.float32)
+        self.std = np.array((0.2470, 0.2435, 0.2616), dtype=np.float32)
+
     def map(self, element: dict):
-        image = element["image"]
-        reshaped = image.reshape(-1) if image.ndim == 2 else image.reshape(image.shape[0], -1)
-        return (
-            reshaped.astype("float32") / 255.0,
-            element["label"],
-        )
+        img = element["img"].astype(np.float32)
+        img = img / np.float32(255.0)
+        img = (img - self.mean) / self.std
+        return (img, element["label"])
 
 
-class _MaterializedSource:
-    """In-memory record store that avoids per-item Arrow/PNG decoding across epochs."""
-
-    def __init__(self, source: Any) -> None:
-        self.format = getattr(source, "format", None)
-        cols = source[:]
-        self._records = [
-            {"image": image, "label": label} for image, label in zip(cols["image"], cols["label"])
-        ]
-
-    def __len__(self) -> int:
-        return len(self._records)
-
-    def __getitem__(self, index: int) -> dict[str, Any]:
-        return self._records[index]
-
-
-class MnistDataset:
-    """MNIST dataset wrapper around a Hugging Face dataset split and Grain MapDataset."""
+class CIFAR10Dataset:
+    """CIFAR-10 dataset wrapper around a Hugging Face dataset split and Grain MapDataset."""
 
     def __init__(
         self,
@@ -89,10 +75,7 @@ class MnistDataset:
         num_epochs: int = 1,
         drop_remainder: bool = True,
         format: str = "numpy",
-    ) -> "MnistDataset":
-        # Keep `format` as "numpy": Grain workers are separate processes, and "jax"
-        # makes each one initialize the JAX backend. On TPU only one process may hold
-        # the device, so workers crash with "TPU is already in use".
+    ) -> "CIFAR10Dataset":
         hf_split = cls._resolve_hf_split(split, train_val_test_split)
         # Dataset path comes from the user's Hydra config; revision pinning is left to the user.
         source = load_dataset(  # nosec B615
@@ -101,8 +84,6 @@ class MnistDataset:
             split=hf_split,
             keep_in_memory=keep_in_memory,
         ).with_format(format)
-        if keep_in_memory:
-            source = _MaterializedSource(source)
 
         effective_seed = seed if split == "train" else None
         effective_num_epochs = num_epochs if split == "train" else 1
@@ -130,7 +111,7 @@ class MnistDataset:
         shard_options: grain.sharding.ShardOptions,
         drop_remainder: bool = True,
         format: str = "numpy",
-    ) -> "MnistDataset":
+    ) -> "CIFAR10Dataset":
         return cls.from_split(
             split="train",
             path=path,
@@ -158,7 +139,7 @@ class MnistDataset:
         shard_options: grain.sharding.ShardOptions,
         drop_remainder: bool = False,
         format: str = "numpy",
-    ) -> "MnistDataset":
+    ) -> "CIFAR10Dataset":
         return cls.from_split(
             split="val",
             path=path,
@@ -186,7 +167,7 @@ class MnistDataset:
         shard_options: grain.sharding.ShardOptions,
         drop_remainder: bool = False,
         format: str = "numpy",
-    ) -> "MnistDataset":
+    ) -> "CIFAR10Dataset":
         return cls.from_split(
             split="test",
             path=path,

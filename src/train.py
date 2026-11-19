@@ -58,7 +58,10 @@ def train(cfg: DictConfig) -> tuple[dict[str, Any], dict[str, Any]]:
         if cfg.get("seed") is not None
         else dataset_factory(split="train")
     )
-    val_dataset = dataset_factory(split="val")
+    split_sizes = cfg.data.get("train_val_test_split")
+    val_dataset = (
+        dataset_factory(split="val") if split_sizes is None or split_sizes[1] > 0 else None
+    )
     test_dataset = dataset_factory(split="test")
 
     log.info(f"Instantiating model <{cfg.model.net._target_}>")
