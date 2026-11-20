@@ -1,5 +1,3 @@
-from typing import Tuple
-
 import jax
 import optax
 from flax import nnx
@@ -13,25 +11,20 @@ def loss_fn(model: nnx.Module, data: jax.Array, labels: jax.Array) -> tuple[jax.
     return loss, logits
 
 
-@nnx.jit
-def train_step(
-    model: nnx.Module,
-    optimizer: nnx.Optimizer,
-    metrics: nnx.MultiMetric,
-    data: jax.Array,
-    labels: jax.Array,
-) -> None:
+@jax.jit
+def train_step(graphdef, state, data, labels):
+    model, optimizer, metrics = nnx.merge(graphdef, state)
     (loss, logits), grads = nnx.value_and_grad(loss_fn, has_aux=True)(model, data, labels)
     optimizer.update(model, grads)
     update_metrics(metrics, loss=loss, logits=logits, labels=labels)
+    state = nnx.state((model, optimizer, metrics))
+    return state
 
 
-@nnx.jit
-def eval_step(
-    model: nnx.Module,
-    metrics: nnx.MultiMetric,
-    data: jax.Array,
-    labels: jax.Array,
-) -> None:
+@jax.jit
+def eval_step(graphdef, state, data, labels):
+    model, metrics = nnx.merge(graphdef, state)
     loss, logits = loss_fn(model, data, labels)
     update_metrics(metrics, loss=loss, logits=logits, labels=labels)
+    state = nnx.state((model, metrics))
+    return state

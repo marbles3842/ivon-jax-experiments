@@ -11,6 +11,11 @@ from src.utils.logger import Logger, LoggerCollection
 
 log = RankedLogger(__name__, rank_zero_only=True)
 
+# TODO as per https://flax.readthedocs.io/en/latest/guides/performance.html
+# 1. split before the loop
+# 2. update the state
+# merge state
+
 
 class Trainer:
     """Custom JAX / Flax NNX Trainer with injectable train, eval, and metric functions."""
@@ -80,13 +85,17 @@ class Trainer:
             if last_step // steps_per_epoch >= epochs:
                 return self.callback_metrics
 
+            graphdef, state = nnx.split((model, optimizer, train_metrics))
+
             sliced_loader = itertools.islice(train_loader, last_step, None)
             for step, batch in enumerate(sliced_loader, start=last_step):
                 data, labels = batch
-                self.train_step_fn(model, optimizer, train_metrics, data, labels)
+                # self.train_step_fn(model, optimizer, train_metrics, data, labels)
+                state = self.train_step_fn(graphdef, state, data, labels)
 
                 epoch = step // steps_per_epoch + 1
                 if (step + 1) % steps_per_epoch == 0:
+                    nnx.update((model, optimizer, train_metrics), state)
                     for name, value in train_metrics.compute().items():
                         self.callback_metrics[f"train/{name}"] = float(value)
                     train_metrics.reset()
@@ -123,6 +132,8 @@ class Trainer:
                     if epoch >= epochs:
                         break
 
+                    graphdef, state = nnx.split((model, optimizer, train_metrics))
+
         return self.callback_metrics
 
     def validation(self, model: nnx.Module, val_dataset: Any):
@@ -130,11 +141,13 @@ class Trainer:
         val_metrics = self.metrics_fn()
 
         val_loader = val_dataset.loader() if hasattr(val_dataset, "loader") else val_dataset
+        graphdef, state = nnx.split((model, val_metrics))
 
         for data, labels in val_loader:
-            self.eval_step_fn(model, val_metrics, data, labels)
+            state = self.eval_step_fn(graphdef, state, data, labels)
             if self.fast_dev_run:
                 break
+        nnx.update((model, val_metrics), state)
         for name, value in val_metrics.compute().items():
             self.callback_metrics[f"val/{name}"] = float(value)
 
@@ -155,10 +168,12 @@ class Trainer:
         test_metrics = self.metrics_fn()
         model.eval()
         test_loader = test_dataset.loader() if hasattr(test_dataset, "loader") else test_dataset
+        graphdef, state = nnx.split((model, test_metrics))
         for data, labels in test_loader:
-            self.eval_step_fn(model, test_metrics, data, labels)
+            state = self.eval_step_fn(graphdef, state, data, labels)
             if self.fast_dev_run:
                 break
+        nnx.update((model, test_metrics), state)
 
         for name, value in test_metrics.compute().items():
             self.callback_metrics[f"test/{name}"] = float(value)
