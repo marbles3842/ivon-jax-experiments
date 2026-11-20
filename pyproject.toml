@@ -15,7 +15,7 @@ dependencies = [
   # pre-installed compatible JAX build (any jax>=0.11.1 satisfies these).
   "flax==0.12.12",
   "optax==0.2.8",
-  "orbax-checkpoint==0.12.9",
+  "orbax-checkpoint==0.12.11",
   "grain==0.2.16",
 
   # --------- data --------- #
