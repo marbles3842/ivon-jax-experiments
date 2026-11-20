@@ -1,3 +1,5 @@
+from functools import lru_cache
+
 import grain
 import numpy as np
 from datasets import load_dataset
@@ -16,6 +18,7 @@ class InMemoryArraySource(grain.sources.RandomAccessDataSource):
         return {"img": self._images[idx], "label": self._labels[idx]}
 
 
+@lru_cache(maxsize=8)
 def load_to_memory(path: str, data_dir, split: str, keep_in_memory: bool, format="numpy"):
     source = load_dataset(
         path=path,
