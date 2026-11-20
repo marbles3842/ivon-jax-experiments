@@ -10,6 +10,7 @@ tags: ["cifar10", "resnet20", "adamw"]
 
 data:
   batch_size: 50
+  scan_steps: 100 # Fused micro-batches per scan call (divides 1000 train & 200 test steps)
   train_val_test_split: [50_000, 0, 10_000]
 
 trainer:

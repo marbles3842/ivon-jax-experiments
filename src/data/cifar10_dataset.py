@@ -51,6 +51,7 @@ class CIFAR10Dataset:
         worker_count: int,
         shard_options: grain.sharding.ShardOptions,
         drop_remainder: bool = True,
+        scan_steps: int = 10,
     ) -> None:
         self.dataset = dataset
         self.num_records = num_records
@@ -58,6 +59,7 @@ class CIFAR10Dataset:
         self.shard_options = shard_options
         self.drop_remainder = drop_remainder
         self.worker_count = worker_count
+        self.scan_steps = scan_steps
 
     @classmethod
     def _resolve_hf_split(
@@ -130,6 +132,7 @@ class CIFAR10Dataset:
         num_epochs: int = 1,
         drop_remainder: bool = True,
         format: str = "numpy",
+        scan_steps: int = 10,
     ) -> "CIFAR10Dataset":
         if split == "train":
             return cls.train(
@@ -144,6 +147,7 @@ class CIFAR10Dataset:
                 shard_options=shard_options,
                 drop_remainder=drop_remainder,
                 format=format,
+                scan_steps=scan_steps,
             )
         if split == "val":
             return cls.val(
@@ -156,6 +160,7 @@ class CIFAR10Dataset:
                 shard_options=shard_options,
                 drop_remainder=drop_remainder,
                 format=format,
+                scan_steps=scan_steps,
             )
         if split == "test":
             return cls.test(
@@ -168,6 +173,7 @@ class CIFAR10Dataset:
                 shard_options=shard_options,
                 drop_remainder=drop_remainder,
                 format=format,
+                scan_steps=scan_steps,
             )
         raise ValueError(f"Unsupported split '{split}'. Expected 'train', 'val', or 'test'.")
 
@@ -185,6 +191,7 @@ class CIFAR10Dataset:
         shard_options: grain.sharding.ShardOptions,
         drop_remainder: bool = True,
         format: str = "numpy",
+        scan_steps: int = 10,
     ) -> "CIFAR10Dataset":
         ds, num_records = cls._load_map_dataset(
             split="train",
@@ -209,6 +216,7 @@ class CIFAR10Dataset:
             worker_count=worker_count,
             shard_options=shard_options,
             drop_remainder=drop_remainder,
+            scan_steps=scan_steps,
         )
 
     @classmethod
@@ -223,6 +231,7 @@ class CIFAR10Dataset:
         shard_options: grain.sharding.ShardOptions,
         drop_remainder: bool = False,
         format: str = "numpy",
+        scan_steps: int = 10,
     ) -> "CIFAR10Dataset":
         ds, num_records = cls._load_map_dataset(
             split="val",
@@ -241,6 +250,7 @@ class CIFAR10Dataset:
             worker_count=worker_count,
             shard_options=shard_options,
             drop_remainder=drop_remainder,
+            scan_steps=scan_steps,
         )
 
     @classmethod
@@ -255,6 +265,7 @@ class CIFAR10Dataset:
         shard_options: grain.sharding.ShardOptions,
         drop_remainder: bool = False,
         format: str = "numpy",
+        scan_steps: int = 10,
     ) -> "CIFAR10Dataset":
         ds, num_records = cls._load_map_dataset(
             split="test",
@@ -273,6 +284,7 @@ class CIFAR10Dataset:
             worker_count=worker_count,
             shard_options=shard_options,
             drop_remainder=drop_remainder,
+            scan_steps=scan_steps,
         )
 
     def __len__(self) -> int:
@@ -296,13 +308,18 @@ class CIFAR10Dataset:
             return records_per_shard // self.batch_size
         return (records_per_shard + self.batch_size - 1) // self.batch_size
 
+    @property
+    def chunks_per_epoch(self) -> int:
+        if self.drop_remainder:
+            return self.steps_per_epoch // self.scan_steps
+        return (self.steps_per_epoch + self.scan_steps - 1) // self.scan_steps
+
     def loader(self) -> grain.IterDataset:
         ds = (
             self.dataset.batch(batch_size=self.batch_size, drop_remainder=self.drop_remainder)
-            # TODO: add second .batch(scan_steps, drop_remainder=True) when scan is ready
-            .to_iter_dataset().mp_prefetch(
-                grain.MultiprocessingOptions(num_workers=self.worker_count)
-            )
+            .batch(batch_size=self.scan_steps, drop_remainder=self.drop_remainder)
+            .to_iter_dataset()
+            .mp_prefetch(grain.MultiprocessingOptions(num_workers=self.worker_count))
         )
         return grain.experimental.device_put(ds=ds, device=jax.devices()[0])
 

@@ -1,6 +1,9 @@
+from functools import partial
+
 import jax
 import optax
 from flax import nnx
+from jax.lax import scan
 
 from src.training.metrics import update_metrics
 
@@ -28,3 +31,19 @@ def eval_step(graphdef, state, data, labels):
     update_metrics(metrics, loss=loss, logits=logits, labels=labels)
     state = nnx.state((model, metrics))
     return state
+
+
+def step_scan(step_fn, graphdef, state, batch_data, batch_labels):
+    """Apply ``step_fn`` sequentially over a chunk of micro-batches using ``jax.lax.scan``."""
+
+    def step(state, x):
+        data, labels = x
+        new_state = step_fn(graphdef, state, data, labels)
+        return new_state, None
+
+    final_state, _ = scan(step, init=state, xs=(batch_data, batch_labels))
+    return final_state
+
+
+train_step_scan = jax.jit(partial(step_scan, train_step))
+eval_step_scan = jax.jit(partial(step_scan, eval_step))

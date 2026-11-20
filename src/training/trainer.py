@@ -11,11 +11,6 @@ from src.utils.logger import Logger, LoggerCollection
 
 log = RankedLogger(__name__, rank_zero_only=True)
 
-# TODO as per https://flax.readthedocs.io/en/latest/guides/performance.html
-# 1. split before the loop
-# 2. update the state
-# merge state
-
 
 class Trainer:
     """Custom JAX / Flax NNX Trainer with injectable train, eval, and metric functions."""
@@ -68,7 +63,12 @@ class Trainer:
             train_dataset.loader() if hasattr(train_dataset, "loader") else train_dataset
         )
 
-        steps_per_epoch = 1 if self.fast_dev_run else train_dataset.steps_per_epoch
+        scan_steps = getattr(train_dataset, "scan_steps", 1)
+        chunks_per_epoch = (
+            1
+            if self.fast_dev_run
+            else getattr(train_dataset, "chunks_per_epoch", train_dataset.steps_per_epoch)
+        )
 
         use_checkpointer = self.checkpointer is not None and not self.fast_dev_run
         ckpt_ctx = self.checkpointer if use_checkpointer else contextlib.nullcontext()
@@ -82,19 +82,19 @@ class Trainer:
                     ckpt_path=ckpt_path,
                 )
 
-            if last_step // steps_per_epoch >= epochs:
+            last_chunk = last_step // scan_steps
+            if last_chunk // chunks_per_epoch >= epochs:
                 return self.callback_metrics
 
             graphdef, state = nnx.split((model, optimizer, train_metrics))
 
-            sliced_loader = itertools.islice(train_loader, last_step, None)
-            for step, batch in enumerate(sliced_loader, start=last_step):
+            sliced_loader = itertools.islice(train_loader, last_chunk, None)
+            for chunk_idx, batch in enumerate(sliced_loader, start=last_chunk):
                 data, labels = batch
-                # self.train_step_fn(model, optimizer, train_metrics, data, labels)
                 state = self.train_step_fn(graphdef, state, data, labels)
 
-                epoch = step // steps_per_epoch + 1
-                if (step + 1) % steps_per_epoch == 0:
+                epoch = chunk_idx // chunks_per_epoch + 1
+                if (chunk_idx + 1) % chunks_per_epoch == 0:
                     nnx.update((model, optimizer, train_metrics), state)
                     for name, value in train_metrics.compute().items():
                         self.callback_metrics[f"train/{name}"] = float(value)
