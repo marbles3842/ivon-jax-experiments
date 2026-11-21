@@ -151,6 +151,7 @@ dmypy.json
 # Local project files
 configs/local/default.yaml
 configs/experiment/dev_*.yaml
+src/**/dev_*.py
 /data/
 /logs/
 .env
