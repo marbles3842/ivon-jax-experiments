@@ -13,7 +13,6 @@ from flax import nnx
 from hydra import compose, initialize
 from hydra.core.global_hydra import GlobalHydra
 
-from src.models.components.simple_dense_net import SimpleDenseNet
 from src.training import Checkpointer, Trainer
 from src.training.checkpointer import (
     default_preservation_policy,
@@ -21,6 +20,7 @@ from src.training.checkpointer import (
 )
 from src.training.metrics import create_metrics
 from src.training.steps import eval_step, train_step
+from tests.helpers.models import SimpleMLP
 
 _INPUT_SIZE = 16
 _NUM_CLASSES = 4
@@ -54,8 +54,8 @@ class _SyntheticDataset:
         return iter(self._batches)
 
 
-def _make_model(seed: int = 0) -> SimpleDenseNet:
-    return SimpleDenseNet(
+def _make_model(seed: int = 0) -> SimpleMLP:
+    return SimpleMLP(
         rngs=nnx.Rngs(seed),
         input_size=_INPUT_SIZE,
         lin1_size=8,
@@ -65,9 +65,7 @@ def _make_model(seed: int = 0) -> SimpleDenseNet:
     )
 
 
-def _make_model_and_optimizer(
-    seed: int = 0, lr: float = 1e-2
-) -> tuple[SimpleDenseNet, nnx.Optimizer]:
+def _make_model_and_optimizer(seed: int = 0, lr: float = 1e-2) -> tuple[SimpleMLP, nnx.Optimizer]:
     model = _make_model(seed=seed)
     optimizer = nnx.Optimizer(model, optax.adam(lr), wrt=nnx.Param)
     return model, optimizer

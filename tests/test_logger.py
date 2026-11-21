@@ -15,12 +15,12 @@ from hydra import compose, initialize
 from hydra.core.global_hydra import GlobalHydra
 from omegaconf import OmegaConf
 
-from src.models.components.simple_dense_net import SimpleDenseNet
 from src.training import Trainer
 from src.training.metrics import create_metrics
 from src.training.steps import eval_step, train_step
 from src.utils import instantiate_loggers, log_hyperparameters
 from src.utils.logger import CSVLogger, Logger, LoggerCollection, WandbLogger
+from tests.helpers.models import SimpleMLP
 
 _INPUT_SIZE = 16
 _NUM_CLASSES = 4
@@ -84,8 +84,8 @@ class _RecordingLogger(Logger):
             raise RuntimeError("boom during finalize")
 
 
-def _make_model(seed: int = 0) -> SimpleDenseNet:
-    return SimpleDenseNet(
+def _make_model(seed: int = 0) -> SimpleMLP:
+    return SimpleMLP(
         rngs=nnx.Rngs(seed),
         input_size=_INPUT_SIZE,
         lin1_size=8,
@@ -95,9 +95,7 @@ def _make_model(seed: int = 0) -> SimpleDenseNet:
     )
 
 
-def _make_model_and_optimizer(
-    seed: int = 0, lr: float = 1e-2
-) -> tuple[SimpleDenseNet, nnx.Optimizer]:
+def _make_model_and_optimizer(seed: int = 0, lr: float = 1e-2) -> tuple[SimpleMLP, nnx.Optimizer]:
     model = _make_model(seed=seed)
     optimizer = nnx.Optimizer(model, optax.adam(lr), wrt=nnx.Param)
     return model, optimizer
