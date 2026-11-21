@@ -7,13 +7,17 @@ max_epochs: 10
 # perform a validation loop every N training epochs
 check_val_every_n_epoch: 1
 
-train_step_fn:
-  _target_: src.training.steps.train_step_scan
+# factories that build one compiled function per epoch from the dataset's transforms;
+# use_scan: auto -> lax.scan on TPU/GPU, Python loop over jitted steps on CPU
+make_train_epoch_fn:
+  _target_: src.training.steps.make_train_epoch_fn
   _partial_: true
+  use_scan: auto
 
-eval_step_fn:
-  _target_: src.training.steps.eval_step_scan
+make_eval_epoch_fn:
+  _target_: src.training.steps.make_eval_epoch_fn
   _partial_: true
+  use_scan: auto
 
 metrics_fn:
   _target_: src.training.metrics.create_metrics
