@@ -152,6 +152,7 @@ dmypy.json
 configs/local/default.yaml
 configs/experiment/dev_*.yaml
 src/**/dev_*.py
+scripts/tpu_train.sh
 /data/
 /logs/
 .env
