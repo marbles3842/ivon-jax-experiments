@@ -157,8 +157,10 @@ def test_checkpointer_init_or_restore_and_restore_model(tmp_path: Path) -> None:
     trained_model.train()
     metrics = create_metrics()
     dataset = _SyntheticDataset(steps_per_epoch=3, num_epochs=1, seed=10)
+    graphdef, state = nnx.split((trained_model, trained_opt, metrics))
     for data, labels in dataset.loader():
-        train_step(trained_model, trained_opt, metrics, data, labels)
+        state = train_step(graphdef, state, data, labels)
+    nnx.update((trained_model, trained_opt, metrics), state)
 
     assert int(trained_opt.step.get_value()) == 3
     expected_params = jax.tree.map(jnp.copy, nnx.state(trained_model, nnx.Param))
@@ -338,6 +340,55 @@ def test_trainer_fast_dev_run_skips_checkpointing(tmp_path: Path) -> None:
     assert "val/loss" in metrics
     assert not ckpt_dir.exists()
     assert checkpointer.ckptr is None
+
+
+def test_checkpointer_async_wait_and_sync_fallback(tmp_path: Path) -> None:
+    model, optimizer = _make_model_and_optimizer(seed=11)
+    model.train()
+    metrics = create_metrics()
+    dataset = _SyntheticDataset(steps_per_epoch=2, num_epochs=1, seed=12)
+    graphdef, state = nnx.split((model, optimizer, metrics))
+    for data, labels in dataset.loader():
+        state = train_step(graphdef, state, data, labels)
+    nnx.update((model, optimizer, metrics), state)
+
+    # Async save followed immediately by restore while checkpointer is still open
+    async_dir = tmp_path / "async_ckpts"
+    with Checkpointer(ckptr_dir=async_dir, async_save=True) as ckptr:
+        assert ckptr.save(step=1, model=model, optimizer=optimizer, force=True)
+        restored_model, restored_opt = _make_model_and_optimizer(seed=99)
+        restored_model, restored_opt, restored_step = ckptr.init_or_restore(
+            restored_model, restored_opt
+        )
+        assert restored_step == 2
+        _assert_trees_allclose(nnx.state(restored_model, nnx.Param), nnx.state(model, nnx.Param))
+
+    # Sync save fallback (async_save=False)
+    sync_dir = tmp_path / "sync_ckpts"
+    with Checkpointer(ckptr_dir=sync_dir, async_save=False) as ckptr:
+        assert ckptr.save(step=1, model=model, optimizer=optimizer, force=True)
+    sync_model = _make_model(seed=77)
+    Checkpointer(ckptr_dir=sync_dir).restore_model(sync_model)
+    _assert_trees_allclose(nnx.state(sync_model, nnx.Param), nnx.state(model, nnx.Param))
+
+
+def test_trainer_forces_final_epoch_checkpoint(tmp_path: Path) -> None:
+    train_dataset = _SyntheticDataset(steps_per_epoch=2, num_epochs=3, seed=31)
+    ckpt_dir = tmp_path / "checkpoints"
+    ckptr = Checkpointer(
+        ckptr_dir=ckpt_dir,
+        save_decision_policy=default_save_decision_policy(save_interval=2),
+        preservation_policy=default_preservation_policy(latest_n=3),
+        async_save=True,
+    )
+    model, optimizer = _make_model_and_optimizer(seed=8)
+    trainer = _make_trainer(max_epochs=3, root_dir=tmp_path, checkpointer=ckptr)
+    trainer.fit(model=model, optimizer=optimizer, train_dataset=train_dataset)
+
+    saved_steps = sorted(
+        int(p.name) for p in ckpt_dir.iterdir() if p.is_dir() and p.name.isdigit()
+    )
+    assert saved_steps == [2, 3]
 
 
 def test_hydra_checkpointer_config_instantiation(

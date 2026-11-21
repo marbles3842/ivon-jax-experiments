@@ -121,6 +121,7 @@ class Trainer:
                             model=model,
                             optimizer=optimizer,
                             metrics=dict(self.callback_metrics),
+                            force=(epoch >= epochs),
                         )
 
                     log_parts = [f"Epoch {epoch}/{epochs}"]

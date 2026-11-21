@@ -16,6 +16,10 @@ data:
 trainer:
   max_epochs: 200
 
+checkpointer:
+  save_decision_policy:
+    save_interval: 20
+
 model:
   optimizer:
     _target_: optax.adamw

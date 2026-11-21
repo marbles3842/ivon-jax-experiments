@@ -1,5 +1,6 @@
 _target_: src.training.checkpointer.Checkpointer
 ckptr_dir: ${paths.ckpt_dir}
+async_save: true
 
 save_decision_policy:
   _target_: src.training.checkpointer.default_save_decision_policy
