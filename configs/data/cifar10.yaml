@@ -2,14 +2,9 @@ _target_: src.data.cifar10_dataset.CIFAR10Dataset.from_split
 _partial_: true
 path: uoft-cs/cifar10
 data_dir: ${paths.data_dir}
-batch_size: 128 # Per-host batch size (must be divisible by jax.local_device_count() if using multiple devices per host)
-scan_steps: 10 # Number of micro-batches fused into a single jax.lax.scan call
+batch_size: 128 # Per-host batch size
 train_val_test_split: [50_000, 0, 10_000]
 seed: 1
 keep_in_memory: True
-num_epochs: ${trainer.max_epochs}
-worker_count: 0
-drop_remainder: True
-shard_options:
-  _target_: src.data.sharding.default_sharding
-  drop_remainder: ${data.drop_remainder}
+augment: True # Random crop + horizontal flip on the train split only
+drop_remainder: True # Train split: drop the last partial batch (eval never drops)

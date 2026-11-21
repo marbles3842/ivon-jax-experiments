@@ -25,6 +25,3 @@ hydra:
 
 trainer:
   max_epochs: 1
-
-data:
-  worker_count: 0
