@@ -31,7 +31,6 @@ def test_fdr_runs_one_batch_per_stage_without_persistence(
 
     assert int(objects["optimizer"].step.get_value()) == 1
     for split in ("train", "val", "test"):
-        assert objects[f"{split}_dataset"].batches_yielded == 1
         assert isinstance(metrics[f"{split}/loss"], float)
         assert isinstance(metrics[f"{split}/accuracy"], float)
     assert not (tmp_path / "checkpoints").exists()

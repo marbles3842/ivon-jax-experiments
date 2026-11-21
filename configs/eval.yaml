@@ -2,8 +2,8 @@
 
 defaults:
   - _self_
-  - data: mnist # choose a dataset factory that supports the test split
-  - model: mnist
+  - data: cifar10 # choose a dataset factory that supports the test split
+  - model: resnet20
   - checkpointer: default
   - logger: null
   - trainer: default
