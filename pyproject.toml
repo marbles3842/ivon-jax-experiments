@@ -34,14 +34,14 @@ dependencies = [
 
 [project.optional-dependencies]
 wandb = [
-  "wandb==0.31.0",
+  "wandb==0.31.2",
 ]
 dev = [
   "jax==0.12.0.1",
   "pytest==9.2.0",
   "pytest-cov==7.0.0",
   "pre-commit==4.7.0",
-  "wandb==0.31.0",
+  "wandb==0.31.2",
 ]
 cuda = [
   "jax[cuda12]==0.12.0.1; sys_platform == 'linux'",
