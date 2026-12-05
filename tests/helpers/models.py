@@ -2,7 +2,9 @@ import jax
 from flax import nnx
 
 
-class SimpleDenseNet(nnx.Module):
+class SimpleMLP(nnx.Module):
+    """Lightweight MLP with BatchNorm for unit tests and local dev runs."""
+
     def __init__(
         self,
         rngs: nnx.Rngs,

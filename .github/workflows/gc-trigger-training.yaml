@@ -6,7 +6,7 @@ on:
       experiment:
         description: "Hydra experiment config (configs/experiment/<name>.yaml)"
         required: true
-        default: "mnist_sgd"
+        default: "cifar10_resnet20_adamw"
         type: string
       rebuild:
         description: "Rebuild the image even if one for this code already exists"

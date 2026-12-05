@@ -1,4 +1,3 @@
-from collections.abc import Iterator
 from pathlib import Path
 from typing import Tuple
 
@@ -13,49 +12,43 @@ from flax import nnx
 from hydra import compose, initialize
 from hydra.core.global_hydra import GlobalHydra
 
-from src.models.components.simple_dense_net import SimpleDenseNet
 from src.training import Checkpointer, Trainer
 from src.training.checkpointer import (
     default_preservation_policy,
     default_save_decision_policy,
 )
 from src.training.metrics import create_metrics
-from src.training.steps import eval_step, train_step
+from src.training.steps import make_eval_epoch_fn, make_train_epoch_fn, train_step_body
+from tests.helpers.models import SimpleMLP
+from tests.helpers.synthetic_data import SyntheticDataset
 
 _INPUT_SIZE = 16
 _NUM_CLASSES = 4
 _BATCH_SIZE = 4
 
 
-class _SyntheticDataset:
-    """Deterministic in-memory dataset matching the loader/steps_per_epoch interface."""
-
-    def __init__(
-        self,
-        steps_per_epoch: int,
-        num_epochs: int = 1,
-        seed: int = 0,
-    ) -> None:
-        self.steps_per_epoch = steps_per_epoch
-        total_steps = steps_per_epoch * num_epochs
-        base_key = jax.random.key(seed)
-        batches: list[tuple[jax.Array, jax.Array]] = []
-        for step in range(total_steps):
-            step_key = jax.random.fold_in(base_key, step)
-            x_key, y_key = jax.random.split(step_key)
-            x = jax.random.normal(x_key, (_BATCH_SIZE, _INPUT_SIZE), dtype=jnp.float32)
-            y = jax.random.randint(
-                y_key, (_BATCH_SIZE,), minval=0, maxval=_NUM_CLASSES, dtype=jnp.int32
-            )
-            batches.append((x, y))
-        self._batches = batches
-
-    def loader(self) -> Iterator[tuple[jax.Array, jax.Array]]:
-        return iter(self._batches)
+def _dataset(steps_per_epoch: int, seed: int = 0) -> SyntheticDataset:
+    return SyntheticDataset(
+        steps_per_epoch=steps_per_epoch,
+        batch_size=_BATCH_SIZE,
+        input_size=_INPUT_SIZE,
+        num_classes=_NUM_CLASSES,
+        seed=seed,
+    )
 
 
-def _make_model(seed: int = 0) -> SimpleDenseNet:
-    return SimpleDenseNet(
+def _train_step(graphdef: nnx.GraphDef, state: nnx.State, data: jax.Array, labels: jax.Array):
+    """Single jitted train step for driving a model by hand outside Trainer."""
+    model, optimizer, metrics = nnx.merge(graphdef, state)
+    train_step_body(model, optimizer, metrics, data, labels)
+    return nnx.state((model, optimizer, metrics))
+
+
+_train_step = jax.jit(_train_step, static_argnums=0)
+
+
+def _make_model(seed: int = 0) -> SimpleMLP:
+    return SimpleMLP(
         rngs=nnx.Rngs(seed),
         input_size=_INPUT_SIZE,
         lin1_size=8,
@@ -65,9 +58,7 @@ def _make_model(seed: int = 0) -> SimpleDenseNet:
     )
 
 
-def _make_model_and_optimizer(
-    seed: int = 0, lr: float = 1e-2
-) -> tuple[SimpleDenseNet, nnx.Optimizer]:
+def _make_model_and_optimizer(seed: int = 0, lr: float = 1e-2) -> tuple[SimpleMLP, nnx.Optimizer]:
     model = _make_model(seed=seed)
     optimizer = nnx.Optimizer(model, optax.adam(lr), wrt=nnx.Param)
     return model, optimizer
@@ -83,8 +74,8 @@ def _make_trainer(
         max_epochs=max_epochs,
         check_val_every_n_epoch=1,
         default_root_dir=str(root_dir),
-        train_step_fn=train_step,
-        eval_step_fn=eval_step,
+        make_train_epoch_fn=make_train_epoch_fn,
+        make_eval_epoch_fn=make_eval_epoch_fn,
         metrics_fn=create_metrics,
         checkpointer=checkpointer,
         fast_dev_run=fast_dev_run,
@@ -156,9 +147,11 @@ def test_checkpointer_init_or_restore_and_restore_model(tmp_path: Path) -> None:
     trained_model, trained_opt = _make_model_and_optimizer(seed=1)
     trained_model.train()
     metrics = create_metrics()
-    dataset = _SyntheticDataset(steps_per_epoch=3, num_epochs=1, seed=10)
-    for data, labels in dataset.loader():
-        train_step(trained_model, trained_opt, metrics, data, labels)
+    dataset = _dataset(3, seed=10)
+    graphdef, state = nnx.split((trained_model, trained_opt, metrics))
+    for data, labels in dataset.batches():
+        state = _train_step(graphdef, state, data, labels)
+    nnx.update((trained_model, trained_opt, metrics), state)
 
     assert int(trained_opt.step.get_value()) == 3
     expected_params = jax.tree.map(jnp.copy, nnx.state(trained_model, nnx.Param))
@@ -206,10 +199,8 @@ def test_checkpointer_init_or_restore_and_restore_model(tmp_path: Path) -> None:
 def test_trainer_fit_resume_matches_uninterrupted(tmp_path: Path) -> None:
     steps_per_epoch = 3
     max_epochs = 4
-    train_dataset = _SyntheticDataset(
-        steps_per_epoch=steps_per_epoch, num_epochs=max_epochs, seed=42
-    )
-    val_dataset = _SyntheticDataset(steps_per_epoch=2, num_epochs=1, seed=43)
+    train_dataset = _dataset(steps_per_epoch, seed=42)
+    val_dataset = _dataset(2, seed=43)
 
     # Uninterrupted 4-epoch training run
     full_root = tmp_path / "full_run"
@@ -271,8 +262,8 @@ def test_trainer_fit_resume_matches_uninterrupted(tmp_path: Path) -> None:
 
 
 def test_trainer_test_restores_from_ckpt_path(tmp_path: Path) -> None:
-    train_dataset = _SyntheticDataset(steps_per_epoch=2, num_epochs=2, seed=11)
-    test_dataset = _SyntheticDataset(steps_per_epoch=2, num_epochs=1, seed=12)
+    train_dataset = _dataset(2, seed=11)
+    test_dataset = _dataset(2, seed=12)
 
     train_root = tmp_path / "train_run"
     ckpt_dir = train_root / "checkpoints"
@@ -312,8 +303,8 @@ def test_trainer_test_restores_from_ckpt_path(tmp_path: Path) -> None:
 
 
 def test_trainer_fast_dev_run_skips_checkpointing(tmp_path: Path) -> None:
-    train_dataset = _SyntheticDataset(steps_per_epoch=4, num_epochs=3, seed=21)
-    val_dataset = _SyntheticDataset(steps_per_epoch=3, num_epochs=1, seed=22)
+    train_dataset = _dataset(4, seed=21)
+    val_dataset = _dataset(3, seed=22)
 
     fdr_root = tmp_path / "fdr_run"
     ckpt_dir = fdr_root / "checkpoints"
@@ -338,6 +329,55 @@ def test_trainer_fast_dev_run_skips_checkpointing(tmp_path: Path) -> None:
     assert "val/loss" in metrics
     assert not ckpt_dir.exists()
     assert checkpointer.ckptr is None
+
+
+def test_checkpointer_async_wait_and_sync_fallback(tmp_path: Path) -> None:
+    model, optimizer = _make_model_and_optimizer(seed=11)
+    model.train()
+    metrics = create_metrics()
+    dataset = _dataset(2, seed=12)
+    graphdef, state = nnx.split((model, optimizer, metrics))
+    for data, labels in dataset.batches():
+        state = _train_step(graphdef, state, data, labels)
+    nnx.update((model, optimizer, metrics), state)
+
+    # Async save followed immediately by restore while checkpointer is still open
+    async_dir = tmp_path / "async_ckpts"
+    with Checkpointer(ckptr_dir=async_dir, async_save=True) as ckptr:
+        assert ckptr.save(step=1, model=model, optimizer=optimizer, force=True)
+        restored_model, restored_opt = _make_model_and_optimizer(seed=99)
+        restored_model, restored_opt, restored_step = ckptr.init_or_restore(
+            restored_model, restored_opt
+        )
+        assert restored_step == 2
+        _assert_trees_allclose(nnx.state(restored_model, nnx.Param), nnx.state(model, nnx.Param))
+
+    # Sync save fallback (async_save=False)
+    sync_dir = tmp_path / "sync_ckpts"
+    with Checkpointer(ckptr_dir=sync_dir, async_save=False) as ckptr:
+        assert ckptr.save(step=1, model=model, optimizer=optimizer, force=True)
+    sync_model = _make_model(seed=77)
+    Checkpointer(ckptr_dir=sync_dir).restore_model(sync_model)
+    _assert_trees_allclose(nnx.state(sync_model, nnx.Param), nnx.state(model, nnx.Param))
+
+
+def test_trainer_forces_final_epoch_checkpoint(tmp_path: Path) -> None:
+    train_dataset = _dataset(2, seed=31)
+    ckpt_dir = tmp_path / "checkpoints"
+    ckptr = Checkpointer(
+        ckptr_dir=ckpt_dir,
+        save_decision_policy=default_save_decision_policy(save_interval=2),
+        preservation_policy=default_preservation_policy(latest_n=3),
+        async_save=True,
+    )
+    model, optimizer = _make_model_and_optimizer(seed=8)
+    trainer = _make_trainer(max_epochs=3, root_dir=tmp_path, checkpointer=ckptr)
+    trainer.fit(model=model, optimizer=optimizer, train_dataset=train_dataset)
+
+    saved_steps = sorted(
+        int(p.name) for p in ckpt_dir.iterdir() if p.is_dir() and p.name.isdigit()
+    )
+    assert saved_steps == [2, 3]
 
 
 def test_hydra_checkpointer_config_instantiation(

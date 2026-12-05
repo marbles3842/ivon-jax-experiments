@@ -46,11 +46,18 @@ class Checkpointer:
         ckptr_dir: str | epath.Path,
         save_decision_policy: Any | None = None,
         preservation_policy: Any | None = None,
+        async_save: bool = True,
     ) -> None:
         self.ckptr_dir = _to_path(ckptr_dir)
         self.save_decision_policy = save_decision_policy
         self.preservation_policy = preservation_policy
+        self.async_save = async_save
         self.ckptr: training.Checkpointer | None = None
+
+    def wait(self) -> None:
+        """Wait for any pending asynchronous checkpoint operations to complete."""
+        if self.ckptr is not None:
+            self.ckptr.wait()
 
     def init_or_restore(
         self,
@@ -78,6 +85,7 @@ class Checkpointer:
                     abstract_checkpointables=abs_state
                 )
         elif self.ckptr is not None:
+            self.wait()
             if self.ckptr.latest is not None:
                 log.info(
                     f"Restoring model and optimizer from {self.ckptr_dir} (step {self.ckptr.latest.step})"
@@ -129,13 +137,15 @@ class Checkpointer:
                 loaded_state = source_ckptr.load_checkpointables(
                     abstract_checkpointables=abs_checkpointables
                 )
-        elif self.ckptr is not None and self.ckptr.latest is not None:
-            log.info(
-                f"Restoring model weights from {self.ckptr_dir} (step {self.ckptr.latest.step})"
-            )
-            loaded_state = self.ckptr.load_checkpointables(
-                abstract_checkpointables=abs_checkpointables
-            )
+        elif self.ckptr is not None:
+            self.wait()
+            if self.ckptr.latest is not None:
+                log.info(
+                    f"Restoring model weights from {self.ckptr_dir} (step {self.ckptr.latest.step})"
+                )
+                loaded_state = self.ckptr.load_checkpointables(
+                    abstract_checkpointables=abs_checkpointables
+                )
         elif self.ckptr_dir.exists():
             with training.Checkpointer(
                 directory=self.ckptr_dir,
@@ -167,16 +177,28 @@ class Checkpointer:
                 "Checkpointer is not open. Use `with checkpointer:` before calling `save()`."
             )
         state = self._create_state(model=model, optimizer=optimizer)
-        is_saved = self.ckptr.save_checkpointables(
-            step=step,
-            checkpointables=state,
-            overwrite=True,
-            force=force,
-            metrics=metrics,
-        )
+        if self.async_save:
+            response = self.ckptr.save_checkpointables_async(
+                step=step,
+                checkpointables=state,
+                overwrite=True,
+                force=force,
+                metrics=metrics,
+            )
+            is_saved = response is not None
+        else:
+            is_saved = bool(
+                self.ckptr.save_checkpointables(
+                    step=step,
+                    checkpointables=state,
+                    overwrite=True,
+                    force=force,
+                    metrics=metrics,
+                )
+            )
         if is_saved:
             log.info(f"Saved checkpoint at step {step} to {self.ckptr_dir}")
-        return bool(is_saved)
+        return is_saved
 
     def _create_state(self, model: nnx.Module, optimizer: nnx.Optimizer) -> dict[str, Any]:
         return {

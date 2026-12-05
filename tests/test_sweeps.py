@@ -11,13 +11,11 @@ def _base_overrides(tmp_path: Path, *, fixed_batch_size: bool = True) -> list[st
     return [
         "data._target_=tests.helpers.synthetic_data.make_dataset",
         *(["data.batch_size=4"] if fixed_batch_size else []),
-        "data.num_epochs=1",
-        "data.worker_count=0",
         "+data.steps_per_epoch=1",
         "trainer.max_epochs=1",
-        "model.net.lin1_size=8",
-        "model.net.lin2_size=8",
-        "model.net.lin3_size=8",
+        # small MLP instead of ResNet20 so CLI runs stay fast on CPU
+        "~model.net",
+        "+model.net={_target_:tests.helpers.models.SimpleMLP,lin1_size:8,lin2_size:8,lin3_size:8}",
         "logger=none",
         "checkpointer=none",
         "extras.enforce_tags=false",
@@ -26,7 +24,7 @@ def _base_overrides(tmp_path: Path, *, fixed_batch_size: bool = True) -> list[st
     ]
 
 
-@pytest.mark.parametrize("experiment", ["example", "mnist_adam", "mnist_sgd"])
+@pytest.mark.parametrize("experiment", ["cifar10_resnet20_adamw"])
 def test_retained_experiment(experiment: str, tmp_path: Path) -> None:
     run_command(
         [
@@ -34,6 +32,10 @@ def test_retained_experiment(experiment: str, tmp_path: Path) -> None:
             f"experiment={experiment}",
             "hydra.mode=RUN",
             *_base_overrides(tmp_path),
+            # the experiment sets keys under logger.wandb / checkpointer that survive
+            # logger=none / checkpointer=none as bare dicts
+            "~logger.wandb",
+            "~checkpointer.save_decision_policy",
         ]
     )
 

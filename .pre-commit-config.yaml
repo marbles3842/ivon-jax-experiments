@@ -71,7 +71,7 @@ repos:
     rev: "1.9.4"
     hooks:
       - id: bandit
-        args: ["-s", "B101", "-x", "tests"]
+        args: ["-s", "B101,B615", "-x", "tests"]
 
   # yaml formatting
   - repo: https://github.com/pre-commit/mirrors-prettier

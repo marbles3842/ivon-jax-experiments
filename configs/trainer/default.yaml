@@ -7,12 +7,13 @@ max_epochs: 10
 # perform a validation loop every N training epochs
 check_val_every_n_epoch: 1
 
-train_step_fn:
-  _target_: src.training.steps.train_step
+# factories that build one compiled lax.scan function per epoch from the dataset's transforms
+make_train_epoch_fn:
+  _target_: src.training.steps.make_train_epoch_fn
   _partial_: true
 
-eval_step_fn:
-  _target_: src.training.steps.eval_step
+make_eval_epoch_fn:
+  _target_: src.training.steps.make_eval_epoch_fn
   _partial_: true
 
 metrics_fn:

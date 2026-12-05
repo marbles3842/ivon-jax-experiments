@@ -1,5 +1,5 @@
 import csv
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, Optional, Tuple
 from unittest.mock import MagicMock
@@ -15,43 +15,27 @@ from hydra import compose, initialize
 from hydra.core.global_hydra import GlobalHydra
 from omegaconf import OmegaConf
 
-from src.models.components.simple_dense_net import SimpleDenseNet
 from src.training import Trainer
 from src.training.metrics import create_metrics
-from src.training.steps import eval_step, train_step
+from src.training.steps import make_eval_epoch_fn, make_train_epoch_fn
 from src.utils import instantiate_loggers, log_hyperparameters
 from src.utils.logger import CSVLogger, Logger, LoggerCollection, WandbLogger
+from tests.helpers.models import SimpleMLP
+from tests.helpers.synthetic_data import SyntheticDataset
 
 _INPUT_SIZE = 16
 _NUM_CLASSES = 4
 _BATCH_SIZE = 4
 
 
-class _SyntheticDataset:
-    """Deterministic in-memory dataset matching the loader/steps_per_epoch interface."""
-
-    def __init__(
-        self,
-        steps_per_epoch: int,
-        num_epochs: int = 1,
-        seed: int = 0,
-    ) -> None:
-        self.steps_per_epoch = steps_per_epoch
-        total_steps = steps_per_epoch * num_epochs
-        base_key = jax.random.key(seed)
-        batches: list[tuple[jax.Array, jax.Array]] = []
-        for step in range(total_steps):
-            step_key = jax.random.fold_in(base_key, step)
-            x_key, y_key = jax.random.split(step_key)
-            x = jax.random.normal(x_key, (_BATCH_SIZE, _INPUT_SIZE), dtype=jnp.float32)
-            y = jax.random.randint(
-                y_key, (_BATCH_SIZE,), minval=0, maxval=_NUM_CLASSES, dtype=jnp.int32
-            )
-            batches.append((x, y))
-        self._batches = batches
-
-    def loader(self) -> Iterator[tuple[jax.Array, jax.Array]]:
-        return iter(self._batches)
+def _dataset(steps_per_epoch: int, seed: int = 0) -> SyntheticDataset:
+    return SyntheticDataset(
+        steps_per_epoch=steps_per_epoch,
+        batch_size=_BATCH_SIZE,
+        input_size=_INPUT_SIZE,
+        num_classes=_NUM_CLASSES,
+        seed=seed,
+    )
 
 
 class _RecordingLogger(Logger):
@@ -84,8 +68,8 @@ class _RecordingLogger(Logger):
             raise RuntimeError("boom during finalize")
 
 
-def _make_model(seed: int = 0) -> SimpleDenseNet:
-    return SimpleDenseNet(
+def _make_model(seed: int = 0) -> SimpleMLP:
+    return SimpleMLP(
         rngs=nnx.Rngs(seed),
         input_size=_INPUT_SIZE,
         lin1_size=8,
@@ -95,9 +79,7 @@ def _make_model(seed: int = 0) -> SimpleDenseNet:
     )
 
 
-def _make_model_and_optimizer(
-    seed: int = 0, lr: float = 1e-2
-) -> tuple[SimpleDenseNet, nnx.Optimizer]:
+def _make_model_and_optimizer(seed: int = 0, lr: float = 1e-2) -> tuple[SimpleMLP, nnx.Optimizer]:
     model = _make_model(seed=seed)
     optimizer = nnx.Optimizer(model, optax.adam(lr), wrt=nnx.Param)
     return model, optimizer
@@ -113,8 +95,8 @@ def _make_trainer(
         max_epochs=max_epochs,
         check_val_every_n_epoch=1,
         default_root_dir=str(root_dir),
-        train_step_fn=train_step,
-        eval_step_fn=eval_step,
+        make_train_epoch_fn=make_train_epoch_fn,
+        make_eval_epoch_fn=make_eval_epoch_fn,
         metrics_fn=create_metrics,
         logger=logger,
         fast_dev_run=fast_dev_run,
@@ -282,9 +264,9 @@ def test_wandb_logger_offline_integration(monkeypatch: pytest.MonkeyPatch, tmp_p
     monkeypatch.delenv("WANDB_PROJECT", raising=False)
     monkeypatch.delenv("WANDB_ENTITY", raising=False)
     monkeypatch.delenv("WANDB_RUN_ID", raising=False)
-    train_dataset = _SyntheticDataset(steps_per_epoch=2, num_epochs=2, seed=101)
-    val_dataset = _SyntheticDataset(steps_per_epoch=2, num_epochs=1, seed=102)
-    test_dataset = _SyntheticDataset(steps_per_epoch=2, num_epochs=1, seed=103)
+    train_dataset = _dataset(2, seed=101)
+    val_dataset = _dataset(2, seed=102)
+    test_dataset = _dataset(2, seed=103)
 
     csv_logger = CSVLogger(save_dir=tmp_path, name="csv")
     wb_logger = WandbLogger(
@@ -351,9 +333,9 @@ def test_wandb_logger_offline_integration(monkeypatch: pytest.MonkeyPatch, tmp_p
 
 
 def test_trainer_fast_dev_run_skips_loggers(tmp_path: Path) -> None:
-    train_dataset = _SyntheticDataset(steps_per_epoch=3, num_epochs=2, seed=201)
-    val_dataset = _SyntheticDataset(steps_per_epoch=2, num_epochs=1, seed=202)
-    test_dataset = _SyntheticDataset(steps_per_epoch=2, num_epochs=1, seed=203)
+    train_dataset = _dataset(3, seed=201)
+    val_dataset = _dataset(2, seed=202)
+    test_dataset = _dataset(2, seed=203)
 
     rec_logger = _RecordingLogger()
     csv_logger = CSVLogger(save_dir=tmp_path, name="csv")

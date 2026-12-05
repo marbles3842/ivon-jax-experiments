@@ -19,10 +19,15 @@ def _config(name: str, tmp_path: Path) -> DictConfig:
         cfg.extras.enforce_tags = False
         cfg.logger = None
         cfg.data._target_ = "tests.helpers.synthetic_data.make_dataset"
+        cfg.model.net = {
+            "_target_": "tests.helpers.models.SimpleMLP",
+            "lin1_size": 8,
+            "lin2_size": 8,
+            "lin3_size": 8,
+        }
         cfg.data.batch_size = 4
+        cfg.data.train_val_test_split = [8, 8, 8]  # non-empty val so fit() validates
         cfg.data.seed = 7
-        cfg.data.num_epochs = 2
-        cfg.data.worker_count = 0
         cfg.data.steps_per_epoch = 2
         cfg.trainer.max_epochs = 1
         cfg.seed = 7
