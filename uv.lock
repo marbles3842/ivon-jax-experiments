@@ -13,9 +13,9 @@ resolution-markers = [
     "python_full_version < '3.13' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 conflicts = [[
-    { package = "jax-hydra-template", extra = "cuda" },
-    { package = "jax-hydra-template", extra = "dev" },
-    { package = "jax-hydra-template", extra = "tpu" },
+    { package = "ivon-jax-experiments", extra = "cuda" },
+    { package = "ivon-jax-experiments", extra = "dev" },
+    { package = "ivon-jax-experiments", extra = "tpu" },
 ]]
 
 [[package]]
@@ -1474,6 +1474,77 @@ wheels = [
 ]
 
 [[package]]
+name = "ivon-jax"
+version = "0.1.0"
+source = { git = "https://github.com/marbles3842/ivon-jax.git?tag=v0.0.1#2d716c2029a559a599f5758999627f707df94e76" }
+dependencies = [
+    { name = "jax" },
+    { name = "optax" },
+]
+
+[[package]]
+name = "ivon-jax-experiments"
+version = "0.0.1"
+source = { editable = "." }
+dependencies = [
+    { name = "datasets" },
+    { name = "flax" },
+    { name = "grain" },
+    { name = "hydra-colorlog" },
+    { name = "hydra-core" },
+    { name = "hydra-optuna-sweeper" },
+    { name = "ivon-jax" },
+    { name = "optax" },
+    { name = "orbax-checkpoint" },
+    { name = "pillow" },
+    { name = "rich" },
+    { name = "rootutils" },
+]
+
+[package.optional-dependencies]
+cuda = [
+    { name = "jax", extra = ["cuda12"], marker = "(sys_platform == 'linux' and extra == 'extra-20-ivon-jax-experiments-cuda') or (extra == 'extra-20-ivon-jax-experiments-cuda' and extra == 'extra-20-ivon-jax-experiments-dev') or (extra == 'extra-20-ivon-jax-experiments-cuda' and extra == 'extra-20-ivon-jax-experiments-tpu') or (extra == 'extra-20-ivon-jax-experiments-dev' and extra == 'extra-20-ivon-jax-experiments-tpu')" },
+]
+dev = [
+    { name = "jax" },
+    { name = "pre-commit" },
+    { name = "pytest" },
+    { name = "pytest-cov" },
+    { name = "wandb" },
+]
+tpu = [
+    { name = "jax", extra = ["tpu"], marker = "(sys_platform == 'linux' and extra == 'extra-20-ivon-jax-experiments-tpu') or (extra == 'extra-20-ivon-jax-experiments-cuda' and extra == 'extra-20-ivon-jax-experiments-dev') or (extra == 'extra-20-ivon-jax-experiments-cuda' and extra == 'extra-20-ivon-jax-experiments-tpu') or (extra == 'extra-20-ivon-jax-experiments-dev' and extra == 'extra-20-ivon-jax-experiments-tpu')" },
+]
+wandb = [
+    { name = "wandb" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "datasets", specifier = "==5.2.0" },
+    { name = "flax", specifier = "==0.12.12" },
+    { name = "grain", specifier = "==0.2.16" },
+    { name = "hydra-colorlog", specifier = "==1.2.0" },
+    { name = "hydra-core", specifier = "==1.3.8" },
+    { name = "hydra-optuna-sweeper", specifier = "==1.3.0" },
+    { name = "ivon-jax", git = "https://github.com/marbles3842/ivon-jax.git?tag=v0.0.1" },
+    { name = "jax", marker = "extra == 'dev'", specifier = "==0.12.0.1" },
+    { name = "jax", extras = ["cuda12"], marker = "sys_platform == 'linux' and extra == 'cuda'", specifier = "==0.12.0.1" },
+    { name = "jax", extras = ["tpu"], marker = "sys_platform == 'linux' and extra == 'tpu'", specifier = "==0.12.0.1" },
+    { name = "optax", specifier = "==0.2.8" },
+    { name = "orbax-checkpoint", specifier = "==0.12.9" },
+    { name = "pillow", specifier = "==13.0.0" },
+    { name = "pre-commit", marker = "extra == 'dev'", specifier = "==4.7.0" },
+    { name = "pytest", marker = "extra == 'dev'", specifier = "==9.2.0" },
+    { name = "pytest-cov", marker = "extra == 'dev'", specifier = "==7.0.0" },
+    { name = "rich", specifier = "==15.0.0" },
+    { name = "rootutils", specifier = "==1.0.7" },
+    { name = "wandb", marker = "extra == 'dev'", specifier = "==0.31.0" },
+    { name = "wandb", marker = "extra == 'wandb'", specifier = "==0.31.0" },
+]
+provides-extras = ["wandb", "dev", "cuda", "tpu"]
+
+[[package]]
 name = "jax"
 version = "0.12.0.1"
 source = { registry = "https://pypi.org/simple" }
@@ -1491,7 +1562,7 @@ wheels = [
 
 [package.optional-dependencies]
 cuda12 = [
-    { name = "jax-cuda12-plugin", extra = ["with-cuda"], marker = "extra == 'extra-18-jax-hydra-template-cuda' or (extra == 'extra-18-jax-hydra-template-dev' and extra == 'extra-18-jax-hydra-template-tpu')" },
+    { name = "jax-cuda12-plugin", extra = ["with-cuda"], marker = "extra == 'extra-20-ivon-jax-experiments-cuda' or (extra == 'extra-20-ivon-jax-experiments-dev' and extra == 'extra-20-ivon-jax-experiments-tpu')" },
     { name = "jaxlib" },
 ]
 tpu = [
@@ -1546,66 +1617,6 @@ with-cuda = [
     { name = "nvidia-nvjitlink-cu12", marker = "sys_platform == 'linux'" },
     { name = "nvidia-nvshmem-cu12", marker = "sys_platform == 'linux'" },
 ]
-
-[[package]]
-name = "jax-hydra-template"
-version = "0.0.1"
-source = { editable = "." }
-dependencies = [
-    { name = "datasets" },
-    { name = "flax" },
-    { name = "grain" },
-    { name = "hydra-colorlog" },
-    { name = "hydra-core" },
-    { name = "hydra-optuna-sweeper" },
-    { name = "optax" },
-    { name = "orbax-checkpoint" },
-    { name = "pillow" },
-    { name = "rich" },
-    { name = "rootutils" },
-]
-
-[package.optional-dependencies]
-cuda = [
-    { name = "jax", extra = ["cuda12"], marker = "(sys_platform == 'linux' and extra == 'extra-18-jax-hydra-template-cuda') or (extra == 'extra-18-jax-hydra-template-cuda' and extra == 'extra-18-jax-hydra-template-dev') or (extra == 'extra-18-jax-hydra-template-cuda' and extra == 'extra-18-jax-hydra-template-tpu') or (extra == 'extra-18-jax-hydra-template-dev' and extra == 'extra-18-jax-hydra-template-tpu')" },
-]
-dev = [
-    { name = "jax" },
-    { name = "pre-commit" },
-    { name = "pytest" },
-    { name = "pytest-cov" },
-    { name = "wandb" },
-]
-tpu = [
-    { name = "jax", extra = ["tpu"], marker = "(sys_platform == 'linux' and extra == 'extra-18-jax-hydra-template-tpu') or (extra == 'extra-18-jax-hydra-template-cuda' and extra == 'extra-18-jax-hydra-template-dev') or (extra == 'extra-18-jax-hydra-template-cuda' and extra == 'extra-18-jax-hydra-template-tpu') or (extra == 'extra-18-jax-hydra-template-dev' and extra == 'extra-18-jax-hydra-template-tpu')" },
-]
-wandb = [
-    { name = "wandb" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "datasets", specifier = "==5.2.0" },
-    { name = "flax", specifier = "==0.12.12" },
-    { name = "grain", specifier = "==0.2.16" },
-    { name = "hydra-colorlog", specifier = "==1.2.0" },
-    { name = "hydra-core", specifier = "==1.3.8" },
-    { name = "hydra-optuna-sweeper", specifier = "==1.3.0" },
-    { name = "jax", marker = "extra == 'dev'", specifier = "==0.12.0.1" },
-    { name = "jax", extras = ["cuda12"], marker = "sys_platform == 'linux' and extra == 'cuda'", specifier = "==0.12.0.1" },
-    { name = "jax", extras = ["tpu"], marker = "sys_platform == 'linux' and extra == 'tpu'", specifier = "==0.12.0.1" },
-    { name = "optax", specifier = "==0.2.8" },
-    { name = "orbax-checkpoint", specifier = "==0.12.9" },
-    { name = "pillow", specifier = "==13.0.0" },
-    { name = "pre-commit", marker = "extra == 'dev'", specifier = "==4.7.0" },
-    { name = "pytest", marker = "extra == 'dev'", specifier = "==9.2.0" },
-    { name = "pytest-cov", marker = "extra == 'dev'", specifier = "==7.0.0" },
-    { name = "rich", specifier = "==15.0.0" },
-    { name = "rootutils", specifier = "==1.0.7" },
-    { name = "wandb", marker = "extra == 'dev'", specifier = "==0.31.0" },
-    { name = "wandb", marker = "extra == 'wandb'", specifier = "==0.31.0" },
-]
-provides-extras = ["wandb", "dev", "cuda", "tpu"]
 
 [[package]]
 name = "jaxlib"
@@ -3140,7 +3151,7 @@ name = "pytest-cov"
 version = "7.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "coverage", marker = "extra == 'extra-18-jax-hydra-template-dev' or (extra == 'extra-18-jax-hydra-template-cuda' and extra == 'extra-18-jax-hydra-template-tpu')" },
+    { name = "coverage", marker = "extra == 'extra-20-ivon-jax-experiments-dev' or (extra == 'extra-20-ivon-jax-experiments-cuda' and extra == 'extra-20-ivon-jax-experiments-tpu')" },
     { name = "pluggy" },
     { name = "pytest" },
 ]
