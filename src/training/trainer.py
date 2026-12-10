@@ -101,7 +101,9 @@ class Trainer:
                 train_metrics.reset()
 
                 if val_dataset is not None and epoch % self.check_val_every_n_epoch == 0:
-                    self._store(self._evaluate(model, val_dataset), prefix="val")
+                    self._store(
+                        self._evaluate(model, val_dataset, optimizer=optimizer), prefix="val"
+                    )
 
                 if not self.fast_dev_run and self.logger:
                     self.logger.log_metrics(
@@ -122,13 +124,19 @@ class Trainer:
 
         return self.callback_metrics
 
-    def validation(self, model: nnx.Module, val_dataset: Any) -> None:
-        self._store(self._evaluate(model, val_dataset), prefix="val")
+    def validation(
+        self,
+        model: nnx.Module,
+        val_dataset: Any,
+        optimizer: nnx.Optimizer | None = None,
+    ) -> None:
+        self._store(self._evaluate(model, val_dataset, optimizer=optimizer), prefix="val")
 
     def test(
         self,
         model: nnx.Module,
         test_dataset: Any,
+        optimizer: nnx.Optimizer | None = None,
         ckpt_path: str | None = None,
     ) -> dict[str, float]:
         """Run the evaluation loop on the test dataset."""
@@ -137,9 +145,14 @@ class Trainer:
             and self.checkpointer is not None
             and (ckpt_path is not None or self.checkpointer.ckptr_dir.exists())
         ):
-            model = self.checkpointer.restore_model(model=model, ckpt_path=ckpt_path)
+            if optimizer is not None:
+                model, optimizer, _ = self.checkpointer.init_or_restore(
+                    model=model, optimizer=optimizer, ckpt_path=ckpt_path
+                )
+            else:
+                model = self.checkpointer.restore_model(model=model, ckpt_path=ckpt_path)
 
-        self._store(self._evaluate(model, test_dataset), prefix="test")
+        self._store(self._evaluate(model, test_dataset, optimizer=optimizer), prefix="test")
 
         if not self.fast_dev_run and self.logger:
             self.logger.log_metrics(self._metrics_with_prefix("test/"))
@@ -147,7 +160,12 @@ class Trainer:
         self._log_line("Test results", "test/")
         return self.callback_metrics
 
-    def _evaluate(self, model: nnx.Module, dataset: Any) -> dict[str, float]:
+    def _evaluate(
+        self,
+        model: nnx.Module,
+        dataset: Any,
+        optimizer: nnx.Optimizer | None = None,
+    ) -> dict[str, float]:
         """Evaluate on every example of ``dataset`` (never drops a remainder batch)."""
         eval_fn = self._eval_fns.get(dataset.preprocess_fn)
         if eval_fn is None:
@@ -161,8 +179,15 @@ class Trainer:
         model.eval()
         metrics = self.metrics_fn()
         graphdef, state = nnx.split((model, metrics))
+        opt_state = nnx.as_pure(optimizer.opt_state) if optimizer is not None else None
         state = eval_fn(
-            graphdef, state, images, labels, batch_size=dataset.batch_size, drop_remainder=False
+            graphdef,
+            state,
+            images,
+            labels,
+            batch_size=dataset.batch_size,
+            drop_remainder=False,
+            opt_state=opt_state,
         )
         nnx.update((model, metrics), state)
         return {name: float(value) for name, value in metrics.compute().items()}

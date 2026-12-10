@@ -41,6 +41,12 @@ def evaluate(cfg: DictConfig) -> tuple[dict[str, Any], dict[str, Any]]:
     log.info(f"Instantiating model <{cfg.model.net._target_}>")
     model: nnx.Module = hydra.utils.instantiate(cfg.model.net, rngs=rngs)
 
+    optimizer: nnx.Optimizer | None = None
+    if cfg.model.get("optimizer"):
+        log.info(f"Instantiating optimizer <{cfg.model.optimizer._target_}>")
+        tx = hydra.utils.instantiate(cfg.model.optimizer)
+        optimizer = nnx.Optimizer(model, tx, wrt=nnx.Param)
+
     log.info("Instantiating loggers...")
     logger: list[Any] = instantiate_loggers(cfg.get("logger"))
 
@@ -57,6 +63,7 @@ def evaluate(cfg: DictConfig) -> tuple[dict[str, Any], dict[str, Any]]:
         "cfg": cfg,
         "test_dataset": test_dataset,
         "model": model,
+        "optimizer": optimizer,
         "checkpointer": checkpointer,
         "logger": logger,
         "trainer": trainer,
@@ -74,7 +81,12 @@ def evaluate(cfg: DictConfig) -> tuple[dict[str, Any], dict[str, Any]]:
             log_hyperparameters(object_dict)
 
         log.info("Starting testing!")
-        trainer.test(model=model, test_dataset=test_dataset, ckpt_path=cfg.ckpt_path)
+        trainer.test(
+            model=model,
+            test_dataset=test_dataset,
+            optimizer=optimizer,
+            ckpt_path=cfg.ckpt_path,
+        )
 
     metric_dict = dict(trainer.callback_metrics)
 

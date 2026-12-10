@@ -41,6 +41,7 @@ def eval_step(
     state: nnx.State,
     data: jax.Array,
     labels: jax.Array,
+    opt_state: optax.OptState | None = None,
 ) -> nnx.State:
     model, metrics = nnx.merge(graphdef, state)
     loss, logits = loss_fn(model, data, labels)
@@ -100,17 +101,29 @@ def make_eval_epoch_fn(preprocess_fn: PreprocessFn) -> Callable:
     """
 
     @partial(jax.jit, static_argnames=("graphdef", "batch_size", "drop_remainder"))
-    def eval_fn(graphdef, state, images, labels, *, batch_size, drop_remainder=False):
+    def eval_fn(
+        graphdef,
+        state,
+        images,
+        labels,
+        *,
+        batch_size,
+        drop_remainder=False,
+        opt_state: optax.OptState | None = None,
+    ):
         x_full, x_tail = split_batches(images, batch_size)
         y_full, y_tail = split_batches(labels, batch_size)
 
         state, _ = scan(
-            lambda carry, xs: (eval_step(graphdef, carry, preprocess_fn(xs[0]), xs[1]), None),
+            lambda carry, xs: (
+                eval_step(graphdef, carry, preprocess_fn(xs[0]), xs[1], opt_state=opt_state),
+                None,
+            ),
             state,
             (x_full, y_full),
         )
         if not drop_remainder and x_tail.shape[0] > 0:
-            state = eval_step(graphdef, state, preprocess_fn(x_tail), y_tail)
+            state = eval_step(graphdef, state, preprocess_fn(x_tail), y_tail, opt_state=opt_state)
         return state
 
     return eval_fn
