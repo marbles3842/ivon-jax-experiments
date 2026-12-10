@@ -52,6 +52,7 @@ def eval_step(
 def make_train_epoch_fn(
     preprocess_fn: PreprocessFn,
     augment_fn: AugmentFn | None = None,
+    train_step_fn: Callable = train_step,
 ) -> Callable:
     """Build a jitted ``epoch_fn`` that runs the whole epoch in one lax.scan.
 
@@ -86,7 +87,7 @@ def make_train_epoch_fn(
                 data = augment_fn(batch, jr.fold_in(aug_key, step_num))
             else:
                 data = preprocess_fn(batch)
-            return train_step(graphdef, carry, data, labels[idx]), None
+            return train_step_fn(graphdef, carry, data, labels[idx]), None
 
         state, _ = scan(step, state, (batch_idx, step_nums))
         return state
@@ -94,7 +95,10 @@ def make_train_epoch_fn(
     return epoch_fn
 
 
-def make_eval_epoch_fn(preprocess_fn: PreprocessFn) -> Callable:
+def make_eval_epoch_fn(
+    preprocess_fn: PreprocessFn,
+    eval_step_fn: Callable = eval_step,
+) -> Callable:
     """Build a jitted ``eval_fn`` that runs the dataset in order in one lax.scan.
 
     Useful for faster eval on CIFAR-10
@@ -116,14 +120,16 @@ def make_eval_epoch_fn(preprocess_fn: PreprocessFn) -> Callable:
 
         state, _ = scan(
             lambda carry, xs: (
-                eval_step(graphdef, carry, preprocess_fn(xs[0]), xs[1], opt_state=opt_state),
+                eval_step_fn(graphdef, carry, preprocess_fn(xs[0]), xs[1], opt_state=opt_state),
                 None,
             ),
             state,
             (x_full, y_full),
         )
         if not drop_remainder and x_tail.shape[0] > 0:
-            state = eval_step(graphdef, state, preprocess_fn(x_tail), y_tail, opt_state=opt_state)
+            state = eval_step_fn(
+                graphdef, state, preprocess_fn(x_tail), y_tail, opt_state=opt_state
+            )
         return state
 
     return eval_fn
