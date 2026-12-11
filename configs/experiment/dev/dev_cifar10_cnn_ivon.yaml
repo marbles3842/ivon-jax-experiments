@@ -2,7 +2,7 @@
 
 defaults:
   - override /data: cifar10
-  - override /trainer: default
+  - override /trainer: ivon
   - override /logger: csv
 
 tags: ["dev", "cifar10", "dev_cnn", "ivon"]
@@ -14,7 +14,11 @@ data:
   train_val_test_split: [50_000, 0, 10_000]
 
 trainer:
-  max_epochs: 200
+  max_epochs: 5
+  make_eval_epoch_fn:
+    eval_step_fn:
+      key:
+        seed: ${seed}
 
 checkpointer:
   save_decision_policy:
@@ -36,7 +40,7 @@ model:
     ess: 50000.0
     key:
       _target_: jax.random.key
-      seed: 0
+      seed: ${seed}
 
 hydra:
   mode: "MULTIRUN"
