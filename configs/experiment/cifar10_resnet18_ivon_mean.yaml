@@ -1,0 +1,19 @@
+# @package _global_
+
+defaults:
+  - cifar10_resnet18_ivon
+  - _self_
+
+tags: ["cifar10", "resnet18", "ivon", "mean"]
+
+train: False
+
+trainer:
+  make_eval_epoch_fn:
+    eval_step_fn:
+      num_samples: 0
+
+logger:
+  wandb:
+    tags: ${tags}
+    group: "cifar10-resnet18-ivon-mean"
