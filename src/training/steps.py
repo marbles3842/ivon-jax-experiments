@@ -1,6 +1,7 @@
 from collections.abc import Callable
 from functools import partial
 
+import ivon
 import jax
 import jax.numpy as jnp
 import jax.random as jr
@@ -46,6 +47,52 @@ def eval_step(
     model, metrics = nnx.merge(graphdef, state)
     loss, logits = loss_fn(model, data, labels)
     update_metrics(metrics, loss=loss, logits=logits, labels=labels)
+    return nnx.state((model, metrics))
+
+
+@partial(jax.jit, static_argnames=("num_samples",))
+def eval_step_ivon(
+    graphdef: nnx.GraphDef,
+    state: nnx.State,
+    data: jax.Array,
+    labels: jax.Array,
+    opt_state: optax.OptState | None = None,
+    key: jax.Array | None = None,
+    num_samples: int = 64,
+) -> nnx.State:
+    if not isinstance(opt_state, ivon.IVONState):
+        raise ValueError(f"eval_step_ivon requires an IVONState opt_state, got {type(opt_state)}")
+    if num_samples < 0:
+        raise ValueError(f"num_samples must be >= 0, got {num_samples}")
+
+    model, metrics = nnx.merge(graphdef, state)
+    model_graphdef, params, rest = nnx.split(model, nnx.Param, ...)
+    pure_params = nnx.as_pure(params)
+
+    if num_samples == 0:
+        mean_params = ivon.ivon_mean_params(pure_params, opt_state)
+        mean_model = nnx.merge(model_graphdef, mean_params, rest)
+        loss, logits = loss_fn(mean_model, data, labels)
+        update_metrics(metrics, loss=loss, logits=logits, labels=labels)
+        return nnx.state((model, metrics))
+
+    if key is None:
+        raise ValueError("eval_step_ivon requires a PRNG key when num_samples > 0")
+
+    keys = jr.split(key, num_samples)
+
+    def sample_log_probs(_, sample_key):
+        sampled_params = ivon.ivon_sample_params(sample_key, pure_params, opt_state)
+        sampled_model = nnx.merge(model_graphdef, sampled_params, rest)
+        logits = sampled_model(data)
+        return None, jax.nn.log_softmax(logits, axis=-1)
+
+    _, all_log_probs = scan(sample_log_probs, None, keys)
+    mc_log_probs = jax.scipy.special.logsumexp(all_log_probs, axis=0) - jnp.log(num_samples)
+    loss = optax.softmax_cross_entropy_with_integer_labels(
+        logits=mc_log_probs, labels=labels
+    ).mean()
+    update_metrics(metrics, loss=loss, logits=mc_log_probs, labels=labels)
     return nnx.state((model, metrics))
 
 
