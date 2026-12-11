@@ -13,6 +13,11 @@ on:
         required: false
         default: false
         type: boolean
+      ckpt_path:
+        description: "Optional GCS checkpoint path to restore (e.g. gs://bucket/exp/run-id/seed_${seed})"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   contents: read
@@ -103,6 +108,10 @@ jobs:
           VERTEX_SERVICE_ACCOUNT: ${{ secrets.GCP_TRAINING_SA }}
           WANDB_API_KEY: ${{ secrets.WANDB_API_KEY }}
           WANDB_PROJECT: ${{ vars.WANDB_PROJECT }}
+          CKPT_PATH: ${{ inputs.ckpt_path }}
         run: |
           pip install --quiet google-cloud-aiplatform
-          python scripts/gc_pipeline.py --experiment "$EXPERIMENT" --run_name "$RUN_NAME"
+          python scripts/gc_pipeline.py \
+            --experiment "$EXPERIMENT" \
+            --run_name "$RUN_NAME" \
+            --ckpt_path "$CKPT_PATH"
