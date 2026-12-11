@@ -65,6 +65,7 @@ jobs:
           tag="$(git ls-files -s -- Dockerfile .dockerignore pyproject.toml uv.lock README.md .project-root src configs \
             | sha256sum | cut -c1-16)"
           echo "CONTAINER_IMAGE_URI=${GCP_LOCATION}-docker.pkg.dev/${GCP_PROJECT_ID}/${{ secrets.GCP_AR_REPOSITORY }}/ivon-jax:src-${tag}" >> "$GITHUB_ENV"
+          echo "CACHE_IMAGE_URI=${GCP_LOCATION}-docker.pkg.dev/${GCP_PROJECT_ID}/${{ secrets.GCP_AR_REPOSITORY }}/ivon-jax:cache" >> "$GITHUB_ENV"
           echo "Image tag: src-${tag}"
 
       - name: Check for existing image
@@ -85,9 +86,23 @@ jobs:
           cat <<EOF > "$RUNNER_TEMP/cloudbuild.yaml"
           steps:
             - name: 'gcr.io/cloud-builders/docker'
-              args: ['build', '-t', '${CONTAINER_IMAGE_URI}', '.']
+              entrypoint: 'bash'
+              args: ['-c', 'docker pull ${CACHE_IMAGE_URI} || exit 0']
+            - name: 'gcr.io/cloud-builders/docker'
+              args:
+                - 'build'
+                - '--build-arg'
+                - 'BUILDKIT_INLINE_CACHE=1'
+                - '--cache-from'
+                - '${CACHE_IMAGE_URI}'
+                - '-t'
+                - '${CONTAINER_IMAGE_URI}'
+                - '-t'
+                - '${CACHE_IMAGE_URI}'
+                - '.'
           images:
             - '${CONTAINER_IMAGE_URI}'
+            - '${CACHE_IMAGE_URI}'
           options:
             logging: CLOUD_LOGGING_ONLY
           EOF
