@@ -6,10 +6,10 @@ resolution-markers = [
     "python_full_version >= '3.14' and sys_platform == 'emscripten'",
     "python_full_version >= '3.14' and sys_platform != 'emscripten' and sys_platform != 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'win32'",
-    "python_full_version < '3.13' and sys_platform == 'win32'",
     "python_full_version == '3.13.*' and sys_platform == 'emscripten'",
-    "python_full_version < '3.13' and sys_platform == 'emscripten'",
     "python_full_version == '3.13.*' and sys_platform != 'emscripten' and sys_platform != 'win32'",
+    "python_full_version < '3.13' and sys_platform == 'win32'",
+    "python_full_version < '3.13' and sys_platform == 'emscripten'",
     "python_full_version < '3.13' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 conflicts = [[
@@ -1532,7 +1532,7 @@ requires-dist = [
     { name = "jax", extras = ["cuda12"], marker = "sys_platform == 'linux' and extra == 'cuda'", specifier = "==0.12.0.1" },
     { name = "jax", extras = ["tpu"], marker = "sys_platform == 'linux' and extra == 'tpu'", specifier = "==0.12.0.1" },
     { name = "optax", specifier = "==0.2.8" },
-    { name = "orbax-checkpoint", specifier = "==0.12.9" },
+    { name = "orbax-checkpoint", specifier = "==0.12.13" },
     { name = "pillow", specifier = "==13.0.0" },
     { name = "pre-commit", marker = "extra == 'dev'", specifier = "==4.7.0" },
     { name = "pytest", marker = "extra == 'dev'", specifier = "==9.2.0" },
@@ -1562,13 +1562,13 @@ wheels = [
 
 [package.optional-dependencies]
 cuda12 = [
-    { name = "jax-cuda12-plugin", extra = ["with-cuda"], marker = "extra == 'extra-20-ivon-jax-experiments-cuda' or (extra == 'extra-20-ivon-jax-experiments-dev' and extra == 'extra-20-ivon-jax-experiments-tpu')" },
-    { name = "jaxlib" },
+    { name = "jax-cuda12-plugin", extra = ["with-cuda"], marker = "(sys_platform != 'emscripten' and sys_platform != 'win32' and extra == 'extra-20-ivon-jax-experiments-cuda') or (extra == 'extra-20-ivon-jax-experiments-cuda' and extra == 'extra-20-ivon-jax-experiments-dev') or (extra == 'extra-20-ivon-jax-experiments-cuda' and extra == 'extra-20-ivon-jax-experiments-tpu') or (extra == 'extra-20-ivon-jax-experiments-dev' and extra == 'extra-20-ivon-jax-experiments-tpu')" },
+    { name = "jaxlib", marker = "sys_platform != 'emscripten' and sys_platform != 'win32'" },
 ]
 tpu = [
-    { name = "jaxlib" },
-    { name = "libtpu" },
-    { name = "requests" },
+    { name = "jaxlib", marker = "sys_platform != 'emscripten' and sys_platform != 'win32'" },
+    { name = "libtpu", marker = "sys_platform != 'emscripten' and sys_platform != 'win32'" },
+    { name = "requests", marker = "sys_platform != 'emscripten' and sys_platform != 'win32'" },
 ]
 
 [[package]]
@@ -1585,7 +1585,7 @@ name = "jax-cuda12-plugin"
 version = "0.12.0.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "jax-cuda12-pjrt" },
+    { name = "jax-cuda12-pjrt", marker = "sys_platform != 'emscripten' and sys_platform != 'win32'" },
 ]
 wheels = [
     { url = "https://files.pythonhosted.org/packages/3d/73/44c3c01689463fb1b37db7ea7fcf9b0e3086089801fdb39f0d71eb7f9c3f/jax_cuda12_plugin-0.12.0.1-cp312-cp312-manylinux_2_27_aarch64.whl", hash = "sha256:a881dbef416310f502eac637654f9a9dde7fe4b319de57a183875f886dd62ac7", size = 8755702, upload-time = "2026-10-21T21:04:23.333Z" },
@@ -2503,7 +2503,7 @@ wheels = [
 
 [[package]]
 name = "orbax-checkpoint"
-version = "0.12.9"
+version = "0.12.13"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "absl-py" },
@@ -2523,9 +2523,9 @@ dependencies = [
     { name = "typing-extensions" },
     { name = "uvloop", marker = "sys_platform != 'win32'" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/9b/2c/965827d651a1d86f110a74f4c1be6d602a04b99fa7b3e0ccb91beba88936/orbax_checkpoint-0.12.9.tar.gz", hash = "sha256:be2359210cd1d6582ff2b0ed2c261fcd7cce790ee23f9efe2d235a3c2abbc58f", size = 802369, upload-time = "2026-11-03T01:30:43.802Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/19/fe/d0c3210479913989e37c06f15450b6eec9f99f149897408acf1a57293ede/orbax_checkpoint-0.12.13.tar.gz", hash = "sha256:82cb943f0ccf900baa6cdd5c9d4bcdb5734ee8bc8da8c853df9e815b86cde81b", size = 837301, upload-time = "2026-11-30T21:51:58.84Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/0f/20/7a866883e51fe3da634b3b9282e996105ab71baba240a1f706e6726ebeea/orbax_checkpoint-0.12.9-py3-none-any.whl", hash = "sha256:96acaecc0a4c1fb8b187ff3fcceb894d0fd6bbec8134a625bfc5dd4a585970a0", size = 1439065, upload-time = "2026-11-03T01:30:42.382Z" },
+    { url = "https://files.pythonhosted.org/packages/e4/33/cbbcfccfc42f28d7ab118ceaee9f0986b9116b61d49e684429c561d21685/orbax_checkpoint-0.12.13-py3-none-any.whl", hash = "sha256:4be4c377fe5849bb6ac15101d63e0dfe16675604d607a6efb491713ede5d3f22", size = 1479922, upload-time = "2026-11-30T21:51:57.237Z" },
 ]
 
 [[package]]
