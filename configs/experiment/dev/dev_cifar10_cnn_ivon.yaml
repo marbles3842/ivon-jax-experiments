@@ -1,0 +1,49 @@
+# @package _global_
+
+defaults:
+  - override /data: cifar10
+  - override /trainer: ivon
+  - override /logger: csv
+
+tags: ["dev", "cifar10", "dev_cnn", "ivon"]
+
+seed: 1
+
+data:
+  batch_size: 50
+  train_val_test_split: [50_000, 0, 10_000]
+
+trainer:
+  max_epochs: 5
+  make_eval_epoch_fn:
+    eval_step_fn:
+      key:
+        seed: ${seed}
+
+checkpointer:
+  save_decision_policy:
+    save_interval: 20
+
+model:
+  net:
+    _target_: src.models.components.dev_cnn.DevCNN
+    num_classes: 10
+  optimizer:
+    _target_: ivon.ivon
+    learning_rate:
+      _target_: optax.warmup_cosine_decay_schedule
+      init_value: 0.0
+      peak_value: 0.1
+      warmup_steps: 5000 # 5 epochs * (50_000 / 50) steps/epoch
+      decay_steps: 200000 # 200 epochs * (50_000 / 50) steps/epoch
+      end_value: 0.0
+    ess: 50000.0
+    key:
+      _target_: jax.random.key
+      seed: ${seed}
+
+hydra:
+  mode: "MULTIRUN"
+  sweeper:
+    params:
+      seed: 1,2,3,4,5

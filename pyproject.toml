@@ -3,7 +3,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [project]
-name = "jax-hydra-template"
+name = "ivon-jax-experiments"
 version = "0.0.1"
 description = "JAX Hydra Template"
 readme = "README.md"
@@ -17,19 +17,17 @@ dependencies = [
   "optax==0.2.8",
   "orbax-checkpoint==0.12.9",
   "grain==0.2.16",
-
   # --------- data --------- #
   "datasets==5.2.0",
   "pillow==13.0.0",
-
   # --------- hydra --------- #
   "hydra-core==1.3.8",
   "hydra-colorlog==1.2.0",
   "hydra-optuna-sweeper==1.3.0",
-
   # --------- others --------- #
   "rootutils==1.0.7",
   "rich==15.0.0",
+  "ivon-jax",
 ]
 
 [project.optional-dependencies]
@@ -66,6 +64,9 @@ conflicts = [
     { extra = "tpu" },
   ],
 ]
+
+[tool.uv.sources]
+ivon-jax = { git = "https://github.com/marbles3842/ivon-jax.git", tag = "v0.0.1" }
 
 [tool.pytest.ini_options]
 addopts = [

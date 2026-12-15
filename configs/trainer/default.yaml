@@ -11,10 +11,16 @@ check_val_every_n_epoch: 1
 make_train_epoch_fn:
   _target_: src.training.steps.make_train_epoch_fn
   _partial_: true
+  train_step_fn:
+    _target_: src.training.steps.train_step
+    _partial_: true
 
 make_eval_epoch_fn:
   _target_: src.training.steps.make_eval_epoch_fn
   _partial_: true
+  eval_step_fn:
+    _target_: src.training.steps.eval_step
+    _partial_: true
 
 metrics_fn:
   _target_: src.training.metrics.create_metrics

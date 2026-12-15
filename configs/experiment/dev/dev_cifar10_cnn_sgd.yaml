@@ -1,0 +1,43 @@
+# @package _global_
+
+defaults:
+  - override /data: cifar10
+  - override /trainer: default
+  - override /logger: csv
+
+tags: ["dev", "cifar10", "dev_cnn", "sgd"]
+
+seed: 1
+
+data:
+  batch_size: 50
+  train_val_test_split: [50_000, 0, 10_000]
+
+trainer:
+  max_epochs: 200
+
+checkpointer:
+  save_decision_policy:
+    save_interval: 20
+
+model:
+  net:
+    _target_: src.models.components.dev_cnn.DevCNN
+    num_classes: 10
+  optimizer:
+    _target_: src.optimizer.sgd.sgd_with_weight_decay
+    learning_rate:
+      _target_: optax.warmup_cosine_decay_schedule
+      init_value: 0.0
+      peak_value: 0.1
+      warmup_steps: 5000 # 5 epochs * (50_000 / 50) steps/epoch
+      decay_steps: 200000 # 200 epochs * (50_000 / 50) steps/epoch
+      end_value: 0.0
+    momentum: 0.9
+    weight_decay: 0.0002
+
+hydra:
+  mode: "MULTIRUN"
+  sweeper:
+    params:
+      seed: 1,2,3,4,5

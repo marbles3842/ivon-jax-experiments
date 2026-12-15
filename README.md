@@ -1,128 +1,136 @@
-# JAX Hydra Template
+# ivon-jax-experiments
 
-A starter for supervised JAX experiments using Flax NNX, Optax, Hydra, Grain, and Orbax. Run the complete MNIST example, then adapt its dataset, model, loss, and metrics for your experiments.
+Benchmark experiments for [**ivon-jax**](https://github.com/marbles3842/ivon-jax) — a JAX/Optax implementation of **IVON** (*Improved Variational Online Newton*, [Shen et al., ICML 2024](https://arxiv.org/abs/2402.17641)).
 
-## Quickstart on CPU
+This repository compares **IVON** (both Monte Carlo posterior averaging and point-estimate evaluation at the posterior mean, **IVON@mean**) against **SGD** and **AdamW** on **CIFAR-10** using **ResNet-20** and **ResNet-18** with Filter Response Normalization (FRN), built with Flax NNX, Optax, Hydra, Grain, and Orbax.
 
-Use Python 3.12 or newer. From the repository root, install the locked development environment:
+______________________________________________________________________
+
+## Results (CIFAR-10)
+
+All runs train for 200 epochs on the full 50,000-image CIFAR-10 training set (random crop + horizontal flip, batch size 50, 5-epoch linear warmup + cosine decay, weight decay `2e-4`) and are evaluated on the 10,000-image test set. Numbers report **mean ± std across 5 random seeds** (`1..5`), aggregated from Weights & Biases via [`notebooks/resnets.ipynb`](notebooks/resnets.ipynb).
+
+- **IVON**: 64 Monte Carlo posterior samples at test time (`lr=0.2`, `ess=50000`, `beta1=0.9`, `beta2=0.99999`, `hessian_init=0.5`)
+- **IVON@mean**: deterministic evaluation at the learned IVON posterior mean (`num_samples=0`)
+- **SGD**: coupled L2 weight decay with momentum (`lr=0.1`, `momentum=0.9`)
+- **AdamW**: decoupled weight decay (`lr=0.002`, `b1=0.9`, `b2=0.999`)
+
+| Model         | Method    |    Acc. (%) ↑    |       NLL ↓       |       ECE ↓       |      Brier ↓      |
+| :------------ | :-------- | :--------------: | :---------------: | :---------------: | :---------------: |
+| **ResNet-20** | AdamW     |   90.76 ± 0.18   |   0.498 ± 0.012   |   0.067 ± 0.002   |   0.156 ± 0.003   |
+|               | SGD       |   92.50 ± 0.17   |   0.263 ± 0.007   |   0.035 ± 0.002   |   0.117 ± 0.003   |
+|               | IVON@mean |   92.74 ± 0.21   |   0.245 ± 0.007   |   0.034 ± 0.002   |   0.112 ± 0.003   |
+|               | **IVON**  | **92.98 ± 0.21** | **0.209 ± 0.004** | **0.009 ± 0.002** | **0.104 ± 0.002** |
+| **ResNet-18** | AdamW     |   93.89 ± 0.08   |   0.485 ± 0.003   |   0.051 ± 0.001   |   0.109 ± 0.001   |
+|               | SGD       |   94.58 ± 0.21   |   0.258 ± 0.007   |   0.039 ± 0.002   |   0.092 ± 0.002   |
+|               | IVON@mean |   94.76 ± 0.09   |   0.279 ± 0.007   |   0.040 ± 0.001   |   0.091 ± 0.001   |
+|               | **IVON**  | **94.77 ± 0.11** | **0.157 ± 0.002** | **0.008 ± 0.001** | **0.076 ± 0.000** |
+
+### Alignment with the Original Paper
+
+The results closely align with **Table 9** of [Shen et al. (2024)](https://arxiv.org/abs/2402.17641) for both ResNet-20 and ResNet-18:
+
+- **Same ranking and calibration gains:** Across both models and all four metrics, `IVON` outperforms `IVON@mean`, `SGD`, and `AdamW`, reproducing the paper's ~4–5× drop in ECE and substantial NLL/Brier improvements from 64-sample posterior averaging.
+- **Same ResNet-18 behavior:** Just as in Table 9, `IVON@mean` on ResNet-18 beats `SGD` in accuracy while having slightly higher NLL/ECE, before posterior averaging (`IVON`) cuts NLL nearly in half and drops ECE to `0.008`.
+- All methods (including the `SGD` and `AdamW` baselines) sit ~0.2–0.7% higher in accuracy than the PyTorch paper numbers, most likely due to minor framework/initialization/architecture differences rather than the optimizer.
+
+### Training Metrics (ResNet-20 from Weighst & Biases)
+
+Training curves logged to Weights & Biases across the 5 seeds for ResNet-20.
+
+|                        Training Loss                         |                          Training Accuracy                           |
+| :----------------------------------------------------------: | :------------------------------------------------------------------: |
+| ![ResNet-20 train/loss](docs/assets/resnet20_train_loss.png) | ![ResNet-20 train/accuracy](docs/assets/resnet20_train_accuracy.png) |
+
+|                        Training ECE                        |                            Training Brier Score                            |
+| :--------------------------------------------------------: | :------------------------------------------------------------------------: |
+| ![ResNet-20 train/ece](docs/assets/resnet20_train_ece.png) | ![ResNet-20 train/brier_score](docs/assets/resnet20_train_brier_score.png) |
+
+______________________________________________________________________
+
+## Installation
+
+Requires Python 3.12+ and [`uv`](https://docs.astral.sh/uv/). Choose the backend extra matching your hardware (the `dev`, `cuda`, and `tpu` extras are mutually exclusive):
 
 ```bash
+# CPU (includes pytest, coverage, pre-commit, and wandb)
 uv sync --locked --extra dev
+
+# NVIDIA GPU (Linux, CUDA 12)
+uv sync --locked --extra cuda --extra wandb
+
+# Google Cloud TPU (Linux)
+uv sync --locked --extra tpu --extra wandb
 ```
 
-Train for one epoch with a fixed seed and local CSV logging. The first run downloads MNIST from Hugging Face Datasets. Use a fresh output directory for each new experiment:
+If using Weights & Biases, copy `.env.example` to `.env` and set `WANDB_API_KEY`, `WANDB_PROJECT`, and `WANDB_ENTITY`.
+
+______________________________________________________________________
+
+## Running Experiments
+
+Experiment presets live in [`configs/experiment/`](configs/experiment/):
+
+| Model         | AdamW                    | SGD                    | IVON                    | IVON@mean (eval)             |
+| :------------ | :----------------------- | :--------------------- | :---------------------- | :--------------------------- |
+| **ResNet-20** | `cifar10_resnet20_adamw` | `cifar10_resnet20_sgd` | `cifar10_resnet20_ivon` | `cifar10_resnet20_ivon_mean` |
+| **ResNet-18** | `cifar10_resnet18_adamw` | `cifar10_resnet18_sgd` | `cifar10_resnet18_ivon` | `cifar10_resnet18_ivon_mean` |
+
+### Local (GPU / TPU / CPU)
+
+Each preset launches a 5-seed Hydra multirun (`seed=1,2,3,4,5`) logged to W&B:
 
 ```bash
-JAX_PLATFORMS=cpu .venv/bin/python src/train.py seed=42 trainer.max_epochs=1 data.num_epochs=1 data.worker_count=0 logger=csv hydra.run.dir=logs/quickstart
-```
+# Run all 5 seeds
+.venv/bin/python src/train.py experiment=cifar10_resnet20_ivon
 
-The quickstart uses a single-process loader so batching matches the trainer's epoch length. This run trains, validates, evaluates on the test split, and saves checkpoints. Inspect:
+# Run a single seed with local CSV logging instead of W&B
+.venv/bin/python src/train.py \
+  experiment=cifar10_resnet20_ivon \
+  hydra.mode=RUN seed=1 logger=csv
 
-- `logs/quickstart/csv/metrics.csv`: `train/`, `val/`, and `test/` loss and accuracy.
-- `logs/quickstart/csv/hparams.yaml`: logged hyperparameters.
-- `logs/quickstart/.hydra/config.yaml`: the composed run configuration.
-- `logs/quickstart/checkpoints/`: the Orbax checkpoint **root directory**.
-
-Evaluate the saved model using that root directory, not an individual checkpoint entry:
-
-```bash
-JAX_PLATFORMS=cpu .venv/bin/python src/eval.py data.worker_count=0 ckpt_path="$PWD/logs/quickstart/checkpoints" hydra.run.dir=logs/quickstart-eval
-```
-
-Evaluation prints `test/loss` and `test/accuracy`. When adapting the example, use the same model, preprocessing, loss, and metrics as during training.
-
-## Make it yours
-
-Follow the [customization guide](docs/customization.md) to replace the dataset and model, select an optimizer, and adapt the existing loss and metric functions. It includes a regression adaptation and the interfaces expected by the trainer.
-
-## Installation and backends
-
-`pyproject.toml` is the dependency source; `uv.lock` records the resolved environment. The optional `environment.yaml` bootstraps Python 3.12 and uv.
-
-For an environment with a compatible JAX backend already installed, install the base project in editable mode:
-
-```bash
-uv pip install -e .
-```
-
-For CPU development and tests, create the project environment with the `dev` extra:
-
-```bash
-uv sync --locked --extra dev
-```
-
-This extra includes CPU JAX, pytest, coverage, pre-commit, and W&B. If an existing base installation needs W&B logging, install `uv pip install -e '.[wandb]'`. On Linux with a supported NVIDIA CUDA setup, use `uv sync --locked --extra cuda` instead of `dev`; the CUDA and development extras cannot be selected together. The project also has a separate TPU extra, but this repository does not validate TPU execution.
-
-## Run
-
-Set the JAX backend **before Python starts**. Without `JAX_PLATFORMS`, JAX selects an available backend. An explicitly requested unavailable backend fails during initialization.
-
-```bash
-# Default MNIST training on CPU
-JAX_PLATFORMS=cpu .venv/bin/python src/train.py
-
-# Single NVIDIA GPU after installing the CUDA extra
-JAX_PLATFORMS=cuda CUDA_VISIBLE_DEVICES=0 .venv/bin/python src/train.py
-```
-
-The default config is in [configs/train.yaml](configs/train.yaml). It uses `trainer=default`, CSV logging, and a checkpoint directory in the run output. Override supported settings through Hydra:
-
-```bash
-JAX_PLATFORMS=cpu .venv/bin/python src/train.py trainer.max_epochs=2 model.optimizer.learning_rate=0.002
-JAX_PLATFORMS=cpu .venv/bin/python src/train.py debug=default
+# Quick 1-batch smoke test on CPU
 JAX_PLATFORMS=cpu .venv/bin/python src/train.py debug=fdr
 ```
 
-`debug=default` runs one full epoch with logging disabled. `debug=fdr` runs one batch each for training, validation, and testing without persistent logging or checkpoints.
-
-The named experiments are `example`, `mnist_adam`, and `mnist_sgd` in [configs/experiment](configs/experiment). The AdamW and SGD presets start five seed runs and select W&B by default; set `logger=csv` to use local logging instead. For one run, override `hydra.mode=RUN`:
+To evaluate a saved IVON checkpoint at its posterior mean (`IVON@mean`), pass the checkpoint root directory:
 
 ```bash
-JAX_PLATFORMS=cpu .venv/bin/python src/train.py experiment=example
-JAX_PLATFORMS=cpu .venv/bin/python src/train.py experiment=mnist_adam logger=csv hydra.mode=RUN
-JAX_PLATFORMS=cpu .venv/bin/python src/train.py experiment=mnist_sgd logger=csv hydra.mode=RUN
+.venv/bin/python src/train.py \
+  experiment=cifar10_resnet20_ivon_mean \
+  hydra.mode=RUN seed=1 \
+  ckpt_path=/path/to/checkpoints
 ```
 
-For W&B, configure `WANDB_PROJECT` and optionally `WANDB_ENTITY`, then select `logger=wandb`. Use `logger=wandb logger.wandb.offline=true` for a local offline run. CSV is the default logger; its metrics are at `<run output>/csv/metrics.csv` and hyperparameters at `<run output>/csv/hparams.yaml`. The configured W&B logger writes run files under the run output and reports metrics to W&B when online. Hydra writes single runs under `logs/train/runs/` and sweeps under `logs/train/multiruns/`.
-
-## Sweeps
-
-Hydra can launch a basic learning rate sweep:
+Standalone evaluation of any saved checkpoint is also available via `src/eval.py`:
 
 ```bash
-JAX_PLATFORMS=cpu .venv/bin/python src/train.py -m model.optimizer.learning_rate=0.001,0.002
+.venv/bin/python src/eval.py ckpt_path=/path/to/checkpoints
 ```
 
-## Checkpoints and evaluation
+### Google Cloud TPU
 
-Orbax checkpoints live in the run's `checkpoints/` **root directory**. Pass that directory to `ckpt_path`; use a completed run's actual path in these commands:
+[`scripts/tpu_train.sh`](scripts/tpu_train.sh) provisions a GCE TPU VM, syncs the repository and TPU dependencies, runs the Hydra experiment detached, uploads logs to GCS, and deletes the VM on exit:
 
 ```bash
-JAX_PLATFORMS=cpu .venv/bin/python src/train.py ckpt_path=/absolute/path/to/run/checkpoints trainer.max_epochs=20 data.num_epochs=20
-JAX_PLATFORMS=cpu .venv/bin/python src/eval.py ckpt_path=/absolute/path/to/run/checkpoints
+bash scripts/tpu_train.sh --experiment cifar10_resnet20_ivon
 ```
 
-Training resumes model and optimizer state from the latest checkpoint in that root. Evaluation restores the model and reports `test/loss` and `test/accuracy`. Training emits Python-float `train/`, `val/`, and `test/` loss and accuracy metrics. Checkpoint retention follows [configs/checkpointer/default.yaml](configs/checkpointer/default.yaml).
+Pass `--with-checkpoints` to save Orbax checkpoints to `$GCS_CHECKPOINT_BUCKET`, `--spot` for Spot TPUs, or `--help` for all options. For Vertex AI CustomJob submission, see [`scripts/gc_pipeline.py`](scripts/gc_pipeline.py).
+
+______________________________________________________________________
 
 ## Tests
-
-The suite uses small local synthetic data for CLI, sweep, resume, and evaluation checks; it does not download MNIST for ordinary tests. On CPU:
 
 ```bash
 uv sync --locked --extra dev
 JAX_PLATFORMS=cpu .venv/bin/python -m pytest --cov=src --cov-report=term-missing
 ```
 
-CI runs the full suite and coverage on Ubuntu with Python 3.12, checks installed dependency consistency, and rejects installed Torch/Lightning distributions.
+______________________________________________________________________
 
-## Migration and attribution
+## Documentation & Attribution
 
-See the [migration notes](docs/migration.md) for retired Lightning settings.
-
-This project originated from [Lightning-Hydra-Template](https://github.com/ashleve/lightning-hydra-template) by ashleve, Copyright (c) 2021 ashleve. The original template was released under the MIT License:
-
-> Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
->
-> The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
->
-> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+- [`notebooks/resnets.ipynb`](notebooks/resnets.ipynb) — W&B aggregation notebook that reproduces the results table above.
+- **IVON paper**: Yuesong Shen, Nico Daheim, Bai Cong, Peter Nickl, Gian Maria Marconi, Clement Bazan, Rio Yokota, Iryna Gurevych, Daniel Cremers, Mohammad Emtiyaz Khan, and Thomas Möllenhoff, *"Variational Learning is Effective for Large Deep Networks"*, ICML 2024 ([arXiv:2402.17641](https://arxiv.org/abs/2402.17641)).
+- Project structure adapted from [Lightning-Hydra-Template](https://github.com/ashleve/lightning-hydra-template) (MIT License).

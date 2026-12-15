@@ -1,0 +1,11 @@
+defaults:
+  - default
+
+make_eval_epoch_fn:
+  eval_step_fn:
+    _target_: src.training.steps.eval_step_ivon
+    _partial_: true
+    num_samples: 64
+    key:
+      _target_: jax.random.key
+      seed: 0

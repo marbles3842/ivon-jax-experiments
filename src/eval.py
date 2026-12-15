@@ -1,5 +1,5 @@
 import contextlib
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any
 
 import hydra
 import rootutils
@@ -7,22 +7,6 @@ from flax import nnx
 from omegaconf import DictConfig
 
 rootutils.setup_root(__file__, indicator=".project-root", pythonpath=True)
-# ------------------------------------------------------------------------------------ #
-# the setup_root above is equivalent to:
-# - adding project root dir to PYTHONPATH
-#       (so you don't need to force user to install project as a package)
-#       (necessary before importing any local modules e.g. `from src import utils`)
-# - setting up PROJECT_ROOT environment variable
-#       (which is used as a base for paths in "configs/paths/default.yaml")
-#       (this way all filepaths are the same no matter where you run the code)
-# - loading environment variables from ".env" in root dir
-#
-# you can remove it if you:
-# 1. either install project as a package or move entry files to project root dir
-# 2. set `root_dir` to "." in "configs/paths/default.yaml"
-#
-# more info: https://github.com/ashleve/rootutils
-# ------------------------------------------------------------------------------------ #
 
 from src.training import Checkpointer, Trainer
 from src.utils import (
@@ -57,6 +41,12 @@ def evaluate(cfg: DictConfig) -> tuple[dict[str, Any], dict[str, Any]]:
     log.info(f"Instantiating model <{cfg.model.net._target_}>")
     model: nnx.Module = hydra.utils.instantiate(cfg.model.net, rngs=rngs)
 
+    optimizer: nnx.Optimizer | None = None
+    if cfg.model.get("optimizer"):
+        log.info(f"Instantiating optimizer <{cfg.model.optimizer._target_}>")
+        tx = hydra.utils.instantiate(cfg.model.optimizer)
+        optimizer = nnx.Optimizer(model, tx, wrt=nnx.Param)
+
     log.info("Instantiating loggers...")
     logger: list[Any] = instantiate_loggers(cfg.get("logger"))
 
@@ -73,6 +63,7 @@ def evaluate(cfg: DictConfig) -> tuple[dict[str, Any], dict[str, Any]]:
         "cfg": cfg,
         "test_dataset": test_dataset,
         "model": model,
+        "optimizer": optimizer,
         "checkpointer": checkpointer,
         "logger": logger,
         "trainer": trainer,
@@ -90,7 +81,12 @@ def evaluate(cfg: DictConfig) -> tuple[dict[str, Any], dict[str, Any]]:
             log_hyperparameters(object_dict)
 
         log.info("Starting testing!")
-        trainer.test(model=model, test_dataset=test_dataset, ckpt_path=cfg.ckpt_path)
+        trainer.test(
+            model=model,
+            test_dataset=test_dataset,
+            optimizer=optimizer,
+            ckpt_path=cfg.ckpt_path,
+        )
 
     metric_dict = dict(trainer.callback_metrics)
 
@@ -103,8 +99,6 @@ def main(cfg: DictConfig) -> None:
 
     :param cfg: DictConfig configuration composed by Hydra.
     """
-    # apply extra utilities
-    # (e.g. ask for tags if none are provided in cfg, print cfg tree, etc.)
     extras(cfg)
 
     evaluate(cfg)

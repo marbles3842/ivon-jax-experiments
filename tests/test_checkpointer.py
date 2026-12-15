@@ -18,7 +18,7 @@ from src.training.checkpointer import (
     default_save_decision_policy,
 )
 from src.training.metrics import create_metrics
-from src.training.steps import make_eval_epoch_fn, make_train_epoch_fn, train_step_body
+from src.training.steps import make_eval_epoch_fn, make_train_epoch_fn, train_step
 from tests.helpers.models import SimpleMLP
 from tests.helpers.synthetic_data import SyntheticDataset
 
@@ -35,16 +35,6 @@ def _dataset(steps_per_epoch: int, seed: int = 0) -> SyntheticDataset:
         num_classes=_NUM_CLASSES,
         seed=seed,
     )
-
-
-def _train_step(graphdef: nnx.GraphDef, state: nnx.State, data: jax.Array, labels: jax.Array):
-    """Single jitted train step for driving a model by hand outside Trainer."""
-    model, optimizer, metrics = nnx.merge(graphdef, state)
-    train_step_body(model, optimizer, metrics, data, labels)
-    return nnx.state((model, optimizer, metrics))
-
-
-_train_step = jax.jit(_train_step, static_argnums=0)
 
 
 def _make_model(seed: int = 0) -> SimpleMLP:
@@ -150,7 +140,7 @@ def test_checkpointer_init_or_restore_and_restore_model(tmp_path: Path) -> None:
     dataset = _dataset(3, seed=10)
     graphdef, state = nnx.split((trained_model, trained_opt, metrics))
     for data, labels in dataset.batches():
-        state = _train_step(graphdef, state, data, labels)
+        state = train_step(graphdef, state, data, labels)
     nnx.update((trained_model, trained_opt, metrics), state)
 
     assert int(trained_opt.step.get_value()) == 3
@@ -338,7 +328,7 @@ def test_checkpointer_async_wait_and_sync_fallback(tmp_path: Path) -> None:
     dataset = _dataset(2, seed=12)
     graphdef, state = nnx.split((model, optimizer, metrics))
     for data, labels in dataset.batches():
-        state = _train_step(graphdef, state, data, labels)
+        state = train_step(graphdef, state, data, labels)
     nnx.update((model, optimizer, metrics), state)
 
     # Async save followed immediately by restore while checkpointer is still open

@@ -11,9 +11,13 @@ defaults:
   - extras: default
   - hydra: default
 
+  - experiment: null
+
 task_name: "eval"
 
 tags: ["dev"]
 
 # passing checkpoint path is necessary for evaluation
 ckpt_path: ${paths.eval_ckpt_dir}
+
+seed: null
