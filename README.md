@@ -1,6 +1,6 @@
 # ivon-jax-experiments
 
-Benchmark experiments for [**ivon-jax**](https://github.com/marbles3842/ivon-jax) — a JAX/Optax implementation of **IVON** (*Improved Variational Online Newton*, [Shen et al., ICML 2024](https://arxiv.org/abs/2402.17641)).
+Benchmark experiments for [**ivon-jax**](https://github.com/marbles3842/ivon-jax) a JAX/Optax implementation of **IVON** (*Improved Variational Online Newton*, [Shen et al., ICML 2024](https://arxiv.org/abs/2402.17641)).
 
 This repository compares **IVON** (both Monte Carlo posterior averaging and point-estimate evaluation at the posterior mean, **IVON@mean**) against **SGD** and **AdamW** on **CIFAR-10** using **ResNet-20** and **ResNet-18** with Filter Response Normalization (FRN), built with Flax NNX, Optax, Hydra, Grain, and Orbax.
 
